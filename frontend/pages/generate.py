@@ -65,6 +65,7 @@ def show():
                 service = DocumentGenerationService()
                 template_obj = req["template"]
 
+                # Handle template_type safely
                 template_type = template_obj.get("type") or template_obj.get("template_type")
                 if not template_type:
                     raise ValueError(f"Template type missing in selected template: {template_obj}")
@@ -77,17 +78,18 @@ def show():
                 )
 
                 if result:
+                    # Deduct credits
                     coordinator['credits_balance'] -= 10
                     st.session_state.coordinator_profile = coordinator
                     
-                    # Ensure document_name is always clean (no double .docx)
+                    # Save record
                     doc_record = {
                         'id': result["document_id"],
-                        'document_name': os.path.splitext(os.path.basename(result['output_path']))[0],
+                        'document_name': result['document_name'],
                         'client_name': result['client_name'],
                         'template_name': selected_template['name'],
                         'content': result['content'],
-                        'output_path': result.get('output_path'),
+                        'output_path': result['output_path'],  # ✅ already has .docx
                         'version': 1,
                         'status': 'draft',
                         'created_at': datetime.now().strftime("%Y-%m-%d %H:%M"),
@@ -101,7 +103,7 @@ def show():
                     st.success("✅ Document generated successfully!")
                     st.balloons()
                     
-                    # ✅ Download button
+                    # ✅ Download button (use exact file path, no extra .docx added)
                     if result.get("output_path") and os.path.exists(result["output_path"]):
                         with open(result["output_path"], "rb") as f:
                             st.download_button(
@@ -111,6 +113,7 @@ def show():
                                 mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                             )
                     
+                    # Redirect to editor
                     st.session_state.current_document = doc_record
                     st.session_state.current_page = 'editor'
                     st.rerun()
