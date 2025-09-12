@@ -1,22 +1,21 @@
 # config/database.py
 import sqlite3
-import json
 from pathlib import Path
-from typing import Optional, Dict, Any
+from typing import Any, Tuple, List, Optional
 from contextlib import contextmanager
 
 class DatabaseManager:
     """SQLite database manager for Support Coordinator app"""
-    
+
     def __init__(self, db_path: str = "./data/support_coordinator.db"):
         self.db_path = db_path
         self.ensure_db_directory()
-    
+
     def ensure_db_directory(self):
         """Ensure database directory exists"""
         db_dir = Path(self.db_path).parent
         db_dir.mkdir(parents=True, exist_ok=True)
-    
+
     @contextmanager
     def get_connection(self):
         """Get database connection with context manager"""
@@ -26,22 +25,36 @@ class DatabaseManager:
             yield conn
         finally:
             conn.close()
-    
-    def execute_query(self, query: str, params: tuple = ()):
+
+    def execute_query(self, query: str, params: Tuple = ()) -> List[sqlite3.Row]:
         """Execute a query and return results"""
         with self.get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(query, params)
             conn.commit()
             return cursor.fetchall()
-    
-    def execute_insert(self, query: str, params: tuple = ()) -> int:
+
+    def execute_insert(self, query: str, params: Tuple = ()) -> int:
         """Execute insert query and return last row id"""
         with self.get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(query, params)
             conn.commit()
             return cursor.lastrowid
+
+    def fetchone(self, query: str, params: Tuple = ()) -> Optional[sqlite3.Row]:
+        """Return a single row"""
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(query, params)
+            return cur.fetchone()
+
+    def fetchall(self, query: str, params: Tuple = ()) -> List[sqlite3.Row]:
+        """Return all rows"""
+        with self.get_connection() as conn:
+            cur = conn.cursor()
+            cur.execute(query, params)
+            return cur.fetchall()
 
 def init_database():
     """Initialize database with all required tables"""

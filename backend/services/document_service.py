@@ -1,6 +1,21 @@
-# backend/services/document_service.py
 import os
 from docxtpl import DocxTemplate
+
+
+def _flatten_dict(d: dict, parent_key: str = "", sep: str = ".") -> dict:
+    """
+    Flatten nested dictionary so nested JSON keys work in {{a.b.c}} placeholders.
+    Example:
+        {"participant": {"name": "Ali"}} -> {"participant.name": "Ali"}
+    """
+    items = {}
+    for k, v in d.items():
+        new_key = f"{parent_key}{sep}{k}" if parent_key else k
+        if isinstance(v, dict):
+            items.update(_flatten_dict(v, new_key, sep=sep))
+        else:
+            items[new_key] = v
+    return items
 
 
 class DocumentService:
@@ -34,10 +49,16 @@ class DocumentService:
         # ✅ Load template
         doc = DocxTemplate(template_path)
 
-        # ✅ Render context (placeholders in .docx like {{full_name}})
-        doc.render(context_data)
+        # ✅ Flatten nested dict so {{participant_details.name}} works
+        flat_context = _flatten_dict(context_data)
 
-        # ✅ Build output path (only .docx now)
+        # ✅ Merge original + flattened
+        render_context = {**context_data, **flat_context}
+
+        # ✅ Render placeholders
+        doc.render(render_context)
+
+        # ✅ Build output path (single .docx extension only)
         output_path = os.path.join(self.base_output, f"{filename}.docx")
 
         # ✅ Save the generated DOCX

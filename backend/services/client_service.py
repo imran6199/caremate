@@ -2,12 +2,16 @@ import json
 from typing import Dict, Any, List, Optional
 from config.database import DatabaseManager
 from backend.models.client import ClientFolder, ClientFolderCreate, ClientDocument
+from backend.services.extraction_service import ExtractionService   # ✅ NEW
+from datetime import datetime
+
 
 class ClientService:
     """Service for managing client folders and documents"""
     
     def __init__(self):
         self.db = DatabaseManager()
+        self.extractor = ExtractionService()   # ✅ init Gemini extractor
     
     def create_client_folder(self, client_data: ClientFolderCreate) -> ClientFolder:
         """Create new client folder"""
@@ -106,18 +110,31 @@ class ClientService:
         
         return clients
     
-    def add_client_document(self, client_id: int, document_name: str, 
-                          document_type: str, file_path: str, content: str = "") -> int:
-        """Add document to client folder"""
-        query = """
-            INSERT INTO client_documents 
-            (client_id, document_name, document_type, file_path, extracted_content)
-            VALUES (?, ?, ?, ?, ?)
-        """
+    def add_client_document(
+        self, client_id: int, document_name: str, 
+        document_type: str, file_path: str, content: str = ""
+    ) -> int:
+        """Add document to client folder + run AI extraction"""
+        try:
+            # ✅ Extract structured JSON with Gemini
+            extracted_json = self.extractor.extract_json_from_file(file_path)
+
+            query = """
+                INSERT INTO client_documents 
+                (client_id, document_name, document_type, file_path, extracted_content)
+                VALUES (?, ?, ?, ?, ?)
+            """
+            
+            return self.db.execute_insert(query, (
+                client_id,
+                document_name,
+                document_type,
+                file_path,
+                json.dumps(extracted_json, ensure_ascii=False)  # store structured JSON
+            ))
         
-        return self.db.execute_insert(query, (
-            client_id, document_name, document_type, file_path, content
-        ))
+        except Exception as e:
+            raise Exception(f"Failed to add client document: {str(e)}")
     
     def get_client_documents(self, client_id: int) -> List[ClientDocument]:
         """Get all documents for a client"""
@@ -126,3 +143,27 @@ class ClientService:
         
         return [ClientDocument(**dict(row)) for row in results]
     
+def process_and_store_extracted_data(self, client_id: int, template_type: str, file_path: str) -> int:
+        """
+        Process uploaded document with Gemini → extract structured JSON →
+        save into client_extracted_data table.
+        """
+        try:
+            # 1️⃣ Extract JSON from Gemini model
+            extracted_json = self.extractor.extract(file_path, template_type)
+
+            # 2️⃣ Save JSON into DB
+            query = """
+                INSERT INTO client_extracted_data (client_id, template_type, extracted_json, created_at)
+                VALUES (?, ?, ?, ?)
+            """
+            doc_id = self.db.execute_insert(query, (
+                client_id,
+                template_type,
+                json.dumps(extracted_json),
+                datetime.now().isoformat()
+            ))
+            return doc_id
+        except Exception as e:
+            raise Exception(f"Failed to process and store extracted data: {e}")
+

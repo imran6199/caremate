@@ -3,6 +3,11 @@ import streamlit as st
 from datetime import datetime
 from backend.services.client_service import ClientService
 from backend.models.client import ClientFolderCreate, ClientFolder
+import json
+from backend.services.extraction_service import ExtractionService
+import os
+import tempfile
+from config.database import DatabaseManager
 
 
 def show():
@@ -60,7 +65,6 @@ def show():
 
                     with col3:
                         if st.button("➡️ Select Client", key=f"select_{i}"):
-                            # ✅ Fetch fresh from DB so we don’t always get Imran
                             fresh_client = client_service.get_client_by_id(client.id)
                             st.session_state.current_client = fresh_client.dict()
                             st.session_state.current_page = "templates"
@@ -117,13 +121,22 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
         goals_other = st.text_area("Other Goals/Needs")
         coordinator_notes = st.text_area("Coordinator Notes")
 
+        # ✅ Upload OT/NDIS report at creation
+        uploaded_doc = st.file_uploader(
+            "📤 Upload initial document (optional)",
+            type=["pdf", "docx", "txt"],
+            help="Upload OT Report, NDIS Plan, etc."
+        )
+
         submitted = st.form_submit_button("💾 Create Client Folder", type="primary")
 
         if submitted:
             if not full_name or not ndis_number:
                 st.error("❌ Full Name and NDIS Number required.")
                 return
+
             try:
+                # Step 1: Save client
                 client_data = ClientFolderCreate(
                     coordinator_id=coordinator_id,
                     full_name=full_name,
@@ -142,14 +155,39 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
                 )
                 new_client = client_service.create_client_folder(client_data)
 
-                # ✅ Show success message and keep it visible
+                # Step 2: If document uploaded → Extract via Gemini
+                if uploaded_doc:
+                    tmp_dir = tempfile.mkdtemp()
+                    file_path = os.path.join(tmp_dir, uploaded_doc.name)
+                    with open(file_path, "wb") as f:
+                        f.write(uploaded_doc.getbuffer())
+                    
+                    extractor = ExtractionService()
+
+                    # Map doc → schema
+                    template_type = "change_of_circumstances"  # default for OT reports
+                    extracted = extractor.extract_and_store(
+                        client_id=new_client.id,
+                        template_type=template_type,
+                        file_path=file_path
+                    )
+
+                    # Save Markdown summary
+                    os.makedirs("extracted_markdowns", exist_ok=True)
+                    md_path = os.path.join("extracted_markdowns", f"{new_client.full_name}_{template_type}.md")
+                    with open(md_path, "w", encoding="utf-8") as f:
+                        f.write(extracted.get("markdown_summary", "No summary available"))
+
+                    st.success(f"✅ Document extracted & Markdown saved: {md_path}")
+
+                # Success
                 st.session_state.client_created = new_client.full_name
-                st.session_state.current_client = new_client.dict()
+                st.session_state.current_client = new_client.model_dump()
 
             except Exception as e:
                 st.error(f"❌ Error: {e}")
 
- # ✅ After form, show message if client_created flag exists
+    # ✅ After form, show success message
     if st.session_state.get("client_created"):
         st.success(f"✅ Client created: {st.session_state.client_created}")
         st.balloons()
@@ -158,7 +196,7 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
         with col1:
             if st.button("➡️ Go to Templates"):
                 st.session_state.current_page = "templates"
-                st.session_state.pop("client_created", None)  # clear flag
+                st.session_state.pop("client_created", None)
                 st.rerun()
         with col2:
             if st.button("➕ Add Another Client"):
@@ -166,33 +204,70 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
                 st.rerun()
 
 
-
-def show_client_documents(client: ClientFolder):
+def show_client_documents(client):
     """Show client documents in modal"""
     st.subheader(f"📄 Documents for {client.full_name}")
-    client_service = ClientService()
-    client_docs = client_service.get_client_documents(client.id)
 
-    if not client_docs:
+    db = DatabaseManager()
+    query = """
+        SELECT id, template_type, extracted_json, markdown_summary, created_at
+        FROM client_extracted_data
+        WHERE client_id = ?
+        ORDER BY created_at DESC
+    """
+    rows = db.execute_query(query, (client.id,))
+
+    if not rows:
         st.info("📁 No documents uploaded yet.")
     else:
-        for doc in client_docs:
-            with st.expander(f"📄 {doc.document_name} ({doc.document_type})"):
-                st.write(f"**Uploaded:** {doc.uploaded_at}")
-                st.write(f"**File:** {doc.file_path}")
+        for row in rows:
+            with st.expander(f"📄 {row['template_type']} (Uploaded: {row['created_at']})"):
+                if row["markdown_summary"]:
+                    st.markdown(f"**AI Summary:**\n\n{row['markdown_summary']}")
+                if row["extracted_json"]:
+                    try:
+                        st.json(json.loads(row["extracted_json"]))
+                    except:
+                        st.text(row["extracted_json"])
 
-    uploaded_file = st.file_uploader("Upload new file", type=["pdf", "docx", "txt"])
+    # ---- Upload new document ----
+    st.markdown("**📤 Upload New Document**")
+    uploaded_file = st.file_uploader(
+        "Choose file",
+        type=["pdf", "docx", "txt"],
+        help="Upload OT reports, NDIS plans, or other relevant documents"
+    )
+
     if uploaded_file:
         doc_type = st.selectbox(
             "Document Type",
-            ["OT Report", "NDIS Plan", "Psychology Report", "Medical Report", "Other"],
+            ["OT Report", "NDIS Plan", "Psychology Report", "Medical Report", "Other"]
         )
-        if st.button("📤 Upload Document"):
-            file_path = f"uploads/{uploaded_file.name}"
-            with open(file_path, "wb") as f:
-                f.write(uploaded_file.getbuffer())
-            client_service.add_client_document(
-                client.id, uploaded_file.name, doc_type, file_path, "AI summary…"
-            )
-            st.success(f"✅ {uploaded_file.name} uploaded!")
-            st.rerun()
+
+        if st.button("📤 Upload & Extract"):
+            try:
+                tmp_dir = tempfile.mkdtemp()
+                file_path = os.path.join(tmp_dir, uploaded_file.name)
+                with open(file_path, "wb") as f:
+                    f.write(uploaded_file.getbuffer())
+
+                extractor = ExtractionService()
+
+                # Map doc → schema
+                template_type = "change_of_circumstance" if doc_type == "OT Report" else "progress_report"
+                extracted = extractor.extract_and_store(
+                    client_id=client.id,
+                    template_type=template_type,
+                    file_path=file_path
+                )
+
+                os.makedirs("extracted_markdowns", exist_ok=True)
+                md_path = os.path.join("extracted_markdowns", f"{client.full_name}_{template_type}.md")
+                with open(md_path, "w", encoding="utf-8") as f:
+                    f.write(extracted.get("markdown_summary", "No summary available"))
+
+                st.success(f"✅ {uploaded_file.name} uploaded & extracted. Markdown saved: {md_path}")
+                st.rerun()
+
+            except Exception as e:
+                st.error(f"❌ Error during extraction: {str(e)}")
