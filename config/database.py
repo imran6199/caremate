@@ -41,6 +41,14 @@ class DatabaseManager:
             cursor.execute(query, params)
             conn.commit()
             return cursor.lastrowid
+        
+    def execute_update(self, query: str, params: Tuple = ()) -> int:
+        """Execute UPDATE or DELETE statements"""
+        with self.get_connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(query, params)
+            conn.commit()
+            return cursor.rowcount   # number of rows affected
 
     def fetchone(self, query: str, params: Tuple = ()) -> Optional[sqlite3.Row]:
         """Return a single row"""

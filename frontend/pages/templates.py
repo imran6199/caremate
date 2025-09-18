@@ -1,58 +1,69 @@
 # frontend/pages/templates.py
 import streamlit as st
-from config.database import DatabaseManager
+from backend.services.extraction_service import ExtractionService
+from backend.services.document_generation_service import DocumentGenerationService
+import json
+
 
 def show():
-    """Display the templates selection page"""
-    st.title("📋 Document Templates")
+    """Templates page – run extraction & generate documents"""
+    st.title("📑 Templates & Document Generation")
 
-    # Check if client is selected
-    current_client = st.session_state.get('current_client')
-    if not current_client:
-        st.warning("⚠️ Please select a client first.")
-        if st.button("👥 Go to Clients"):
-            st.session_state.current_page = 'clients'
-            st.rerun()
+    if not st.session_state.get("current_client"):
+        st.warning("⚠️ Please select a client first from the Clients page.")
         return
 
-    st.info(
-        f"📁 Generating document for: **{current_client['full_name']}** "
-        f"(NDIS: {current_client['ndis_number']})"
+    client = st.session_state.current_client
+    client_id = client["id"]
+    st.subheader(f"👤 Current Client: {client['full_name']} (NDIS: {client['ndis_number']})")
+
+    extractor = ExtractionService()
+    generator = DocumentGenerationService()
+
+    # ---- Step 1: Choose Template Type ----
+    template_type = st.selectbox(
+        "📌 Select Template Type",
+        ["change_of_circumstance", "progress_report", "implementation_report", "support_plan"]
     )
 
-    # Load templates from DB
-    db = DatabaseManager()
-    templates = db.execute_query("SELECT * FROM document_templates ORDER BY id")
+    st.markdown("---")
 
-    # Show selected template
-    selected_template = st.session_state.get("selected_template")
-    if selected_template:
-        with st.container():
-            st.success(f"✅ Selected Template: **{selected_template['name']}**")
-            st.write(selected_template['description'])
-            if st.button("➡️ Proceed to Generate Document", type="primary", use_container_width=True):
-                st.session_state.current_page = "generate"
-                st.rerun()
-        st.divider()
+    # ---- Step 2: Run Gemini Extraction ----
+    st.markdown("### 🧠 Run Extraction with Gemini")
 
-    # Display available templates
-    st.subheader("📑 Available Document Templates")
+    if st.button("⚡ Run Extraction"):
+        try:
+            structured = extractor.process_with_schema(client_id, template_type)
+            st.success("✅ Extraction completed successfully!")
 
-    for template in templates:
-        with st.container():
-            col1, col2, col3 = st.columns([1, 3, 1])
+            # Show extracted JSON
+            st.json(structured.get("extracted", {}))
 
-            with col1:
-                st.markdown("## 📄")  # You can add icons in DB if you like
+            # Show Markdown preview
+            st.markdown("### 📄 Extracted Summary")
+            st.markdown(structured.get("markdown_summary", ""))
 
-            with col2:
-                st.markdown(f"### {template['name']}")
-                st.write(template['description'])
+        except Exception as e:
+            st.error(f"❌ Error running extraction: {e}")
 
-            with col3:
-                if st.button("Select Template", key=f"select_{template['id']}", type="primary"):
-                    st.session_state.selected_template = dict(template)  # store DB row
-                    st.session_state.current_page = "templates"
-                    st.rerun()
+    st.markdown("---")
 
-        st.divider()
+    # ---- Step 3: Generate DOCX ----
+    st.markdown("### 📄 Generate Word Document")
+
+    context_notes = st.text_area("Add extra context (optional)")
+    coordinator_data = st.session_state.coordinator_profile or {}
+
+    if st.button("📝 Generate Document"):
+        try:
+            result = generator.generate_docx_document(
+                client_id=client_id,
+                template_type=template_type,
+                context=context_notes,
+                coordinator_data=coordinator_data,
+            )
+            st.success(f"✅ Document generated: {result['document_name']}")
+            st.write(f"📂 Saved at: {result['output_path']}")
+
+        except Exception as e:
+            st.error(f"❌ Error generating document: {e}")

@@ -155,30 +155,22 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
                 )
                 new_client = client_service.create_client_folder(client_data)
 
-                # Step 2: If document uploaded → Extract via Gemini
+                # Step 2: If document uploaded → only store raw text
                 if uploaded_doc:
                     tmp_dir = tempfile.mkdtemp()
                     file_path = os.path.join(tmp_dir, uploaded_doc.name)
                     with open(file_path, "wb") as f:
                         f.write(uploaded_doc.getbuffer())
-                    
-                    extractor = ExtractionService()
 
-                    # Map doc → schema
-                    template_type = "change_of_circumstances"  # default for OT reports
-                    extracted = extractor.extract_and_store(
+                    extractor = ExtractionService()
+                    template_type = "change_of_circumstance"  # default guess
+                    extractor.store_raw_document(
                         client_id=new_client.id,
                         template_type=template_type,
                         file_path=file_path
                     )
 
-                    # Save Markdown summary
-                    os.makedirs("extracted_markdowns", exist_ok=True)
-                    md_path = os.path.join("extracted_markdowns", f"{new_client.full_name}_{template_type}.md")
-                    with open(md_path, "w", encoding="utf-8") as f:
-                        f.write(extracted.get("markdown_summary", "No summary available"))
-
-                    st.success(f"✅ Document extracted & Markdown saved: {md_path}")
+                    st.success(f"✅ Document uploaded & raw text stored for {template_type}")
 
                 # Success
                 st.session_state.client_created = new_client.full_name
@@ -210,7 +202,7 @@ def show_client_documents(client):
 
     db = DatabaseManager()
     query = """
-        SELECT id, template_type, extracted_json, markdown_summary, created_at
+        SELECT id, template_type, extracted_json, markdown_summary, raw_json, created_at
         FROM client_extracted_data
         WHERE client_id = ?
         ORDER BY created_at DESC
@@ -229,6 +221,8 @@ def show_client_documents(client):
                         st.json(json.loads(row["extracted_json"]))
                     except:
                         st.text(row["extracted_json"])
+                if not row["extracted_json"]:
+                    st.warning("⚠️ Extraction not yet processed. Run from Templates page.")
 
     # ---- Upload new document ----
     st.markdown("**📤 Upload New Document**")
@@ -244,7 +238,7 @@ def show_client_documents(client):
             ["OT Report", "NDIS Plan", "Psychology Report", "Medical Report", "Other"]
         )
 
-        if st.button("📤 Upload & Extract"):
+        if st.button("📤 Upload & Store Raw"):
             try:
                 tmp_dir = tempfile.mkdtemp()
                 file_path = os.path.join(tmp_dir, uploaded_file.name)
@@ -252,22 +246,15 @@ def show_client_documents(client):
                     f.write(uploaded_file.getbuffer())
 
                 extractor = ExtractionService()
-
-                # Map doc → schema
                 template_type = "change_of_circumstance" if doc_type == "OT Report" else "progress_report"
-                extracted = extractor.extract_and_store(
+                extractor.store_raw_document(
                     client_id=client.id,
                     template_type=template_type,
                     file_path=file_path
                 )
 
-                os.makedirs("extracted_markdowns", exist_ok=True)
-                md_path = os.path.join("extracted_markdowns", f"{client.full_name}_{template_type}.md")
-                with open(md_path, "w", encoding="utf-8") as f:
-                    f.write(extracted.get("markdown_summary", "No summary available"))
-
-                st.success(f"✅ {uploaded_file.name} uploaded & extracted. Markdown saved: {md_path}")
+                st.success(f"✅ {uploaded_file.name} uploaded & raw text stored.")
                 st.rerun()
 
             except Exception as e:
-                st.error(f"❌ Error during extraction: {str(e)}")
+                st.error(f"❌ Error during upload: {str(e)}")

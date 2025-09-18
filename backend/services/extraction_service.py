@@ -9,7 +9,7 @@ import google.generativeai as genai
 
 
 class ExtractionService:
-    """Handles document text extraction, Gemini AI JSON filling, and DB storage"""
+    """Handles raw text extraction + Gemini JSON filling + DB storage"""
 
     def __init__(self):
         self.db = DatabaseManager()
@@ -45,12 +45,27 @@ class ExtractionService:
         else:
             raise ValueError(f"Unsupported file type: {ext}")
 
-    # ----------------- Load Template Schema -----------------
+    # ----------------- Step 1: Store Raw Document -----------------
+    def store_raw_document(self, client_id: int, template_type: str, file_path: str):
+        """Extract text from uploaded file and store raw version in DB"""
+        text = self._extract_text(file_path)
 
+        query = """
+            INSERT INTO client_extracted_data
+            (client_id, template_type, raw_json, created_at)
+            VALUES (?, ?, ?, ?)
+        """
+        self.db.execute_insert(query, (
+            client_id,
+            template_type,
+            text,
+            datetime.now().isoformat()
+        ))
+        print(f"✅ Raw text stored for client {client_id}, template {template_type}")
+
+    # ----------------- Step 2: Load Template Schema -----------------
     def _load_template_schema(self, template_type: str) -> dict:
         """Load JSON schema for a given template_type"""
-
-        # ✅ Map template_type → actual JSON filename
         template_map = {
             "change_of_circumstance": "change_of_circumstances.json",
             "progress_report": "progress_report.json",
@@ -61,7 +76,6 @@ class ExtractionService:
 
         filename = template_map.get(template_type, f"{template_type}.json")
         schema_path = os.path.join(self.templates_dir, filename)
-        print("Filename", schema_path)
 
         if not os.path.exists(schema_path):
             raise FileNotFoundError(f"No schema found for template: {template_type} → {schema_path}")
@@ -69,47 +83,37 @@ class ExtractionService:
         with open(schema_path, "r", encoding="utf-8") as f:
             return json.load(f)
 
-
-    # ----------------- Gemini AI Call -----------------
+    # ----------------- Step 3: Gemini AI Call -----------------
     def _call_gemini(self, template_type: str, schema: dict, text: str) -> dict:
-        """
-        Call Gemini to fill JSON schema with extracted info.
-        """
-        model = genai.GenerativeModel("gemini-1.5-flash")
-
+        """Call Gemini to fill JSON schema with extracted info"""
         prompt = f"""
-        You are an information extraction assistant.
+        You are an assistant that extracts structured information for NDIS reports.
 
-        Your job is to extract data from the given document text
-        and fill the provided JSON schema with real values.
+        Given the following input text (an uploaded document), 
+        fill the provided JSON schema with the extracted details.
 
-        Rules:
-        - Only output raw JSON (no markdown, no explanations, no code fences).
-        - Use empty strings if information is not found.
-        - Do not add extra fields.
-        - Always preserve the schema structure.
+        - Only return valid JSON.
+        - Do not invent extra fields not present in the schema.
+        - If information is missing, leave the field empty or null.
 
         Schema:
         {json.dumps(schema, indent=2)}
 
-        Document text:
-        {text[:10000]}  # allow up to 10k characters
+        Document:
+        {text[:4000]}  # limit prompt size
         """
 
-        response = model.generate_content(prompt)
+        response = genai.GenerativeModel("gemini-1.5-flash").generate_content(prompt)
+        raw_text = response.text.strip()
 
-        raw_output = response.text.strip()
-        print("🔎 Raw Gemini Output:", raw_output[:500])  # debug preview
-
-        # Remove markdown fences if present
-        if raw_output.startswith("```"):
-            raw_output = raw_output.strip("`").replace("json", "", 1).strip()
+        # Some responses may include ```json ... ```
+        if raw_text.startswith("```"):
+            raw_text = raw_text.strip("`").replace("json", "", 1).strip()
 
         try:
-            extracted_json = json.loads(raw_output)
-        except Exception as e:
-            print("⚠️ JSON parsing failed:", e)
-            extracted_json = schema  # fallback
+            extracted_json = json.loads(raw_text)
+        except Exception:
+            extracted_json = schema  # fallback to empty schema
 
         return {
             "template_type": template_type,
@@ -117,32 +121,48 @@ class ExtractionService:
             "markdown_summary": f"### Extracted {template_type}\n```json\n{json.dumps(extracted_json, indent=2)}\n```"
         }
 
-
-    # ----------------- DB Storage -----------------
-    def _save_to_db(self, client_id: int, template_type: str, json_data: dict):
-        """Save extracted JSON + markdown + raw into database"""
-        query = """
-            INSERT INTO client_extracted_data
-            (client_id, template_type, extracted_json, markdown_summary, raw_json, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+    # ----------------- Step 4: Process with Schema -----------------
+    def process_with_schema(self, client_id: int, template_type: str) -> dict:
         """
-        self.db.execute_insert(query, (
+        Take stored raw text → load schema → call Gemini → save structured JSON.
+        Always reuses the latest raw text for the client, regardless of template_type.
+        """
+        # 1️⃣ Get latest raw text for this client (ignore template_type)
+        query = """
+            SELECT id, raw_json
+            FROM client_extracted_data
+            WHERE client_id = ?
+            ORDER BY created_at DESC
+            LIMIT 1
+        """
+        rows = self.db.execute_query(query, (client_id,))
+        if not rows:
+            raise ValueError(f"No raw text found for client {client_id}")
+
+        row = rows[0]
+        raw_text = row["raw_json"] if "raw_json" in row.keys() else row[1]
+
+        # 2️⃣ Load schema
+        schema = self._load_template_schema(template_type)
+
+        # 3️⃣ Ask Gemini to extract structured info
+        structured = self._call_gemini(template_type, schema, raw_text)
+
+        # 4️⃣ Store extracted JSON as a new row (so you can keep multiple templates for one raw file)
+        insert_query = """
+            INSERT INTO client_extracted_data
+            (client_id, template_type, raw_json, extracted_json, markdown_summary, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        """
+        self.db.execute_insert(insert_query, (
             client_id,
             template_type,
-            json.dumps(json_data.get("extracted", {})),
-            json_data.get("markdown_summary", ""),
-            json.dumps(json_data),
-            datetime.now().isoformat()
+            raw_text,
+            json.dumps(structured["extracted"], indent=2),
+            structured["markdown_summary"],
+            datetime.now().isoformat(),
+            datetime.now().isoformat(),
         ))
 
-    # ----------------- Main API -----------------
-    def extract_and_store(self, client_id: int, template_type: str, file_path: str) -> dict:
-        """Extract text → load schema → call Gemini → save JSON → return structured data"""
-        text = self._extract_text(file_path)
-        print('Text', text)
-        schema = self._load_template_schema(template_type)
-        print('Schema', schema)
-        extracted_json = self._call_gemini(template_type, schema, text)
-        print("extracted json", extracted_json)
-        self._save_to_db(client_id, template_type, extracted_json)
-        return extracted_json
+        print(f"✅ Processed raw → structured for client {client_id}, template {template_type}")
+        return structured

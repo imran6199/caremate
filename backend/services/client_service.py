@@ -75,7 +75,6 @@ class ClientService:
             client_data.id
         ))
 
-    
     def get_client_by_id(self, client_id: int) -> Optional[ClientFolder]:
         """Get client folder by ID"""
         query = "SELECT * FROM client_folders WHERE id = ?"
