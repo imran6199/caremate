@@ -70,12 +70,12 @@ class ExtractionService:
             "change_of_circumstance": "change_of_circumstances.json",
             "progress_report": "progress_report.json",
             "implementation_report": "implementation_report.json",
-            "support_plan": "support_plan_assessment.json",
-            "support_plan_assessment": "support_plan_assessment.json",
+            "support_plan": "support_plan_assessment.json"
         }
 
         filename = template_map.get(template_type, f"{template_type}.json")
         schema_path = os.path.join(self.templates_dir, filename)
+        print("schama_path", schema_path)
 
         if not os.path.exists(schema_path):
             raise FileNotFoundError(f"No schema found for template: {template_type} → {schema_path}")
@@ -87,39 +87,57 @@ class ExtractionService:
     def _call_gemini(self, template_type: str, schema: dict, text: str) -> dict:
         """Call Gemini to fill JSON schema with extracted info"""
         prompt = f"""
-        You are an assistant that extracts structured information for NDIS reports.
+        You are an expert assistant that extracts structured information from NDIS documents
+        into a provided JSON schema.
 
-        Given the following input text (an uploaded document), 
-        fill the provided JSON schema with the extracted details.
+        Rules:
+        1. Strictly follow the schema — do not invent fields.
+        2. For arrays (like goals, supports, assessments):
+        - Extract ALL rows/numbered items from the document.
+        - Each array item must contain values for ALL keys in the schema 
+            (e.g., for participant_goals: both 'goal' and 'next_steps').
+        - If next step/progress/comment is implied but not written, insert "" instead of skipping.
+        3. Preserve order of items as they appear in the document (goal 1 → index 0, goal 2 → index 1).
+        4. If checkboxes/Yes/No answers are present, convert into booleans (true/false).
+        5. Return only valid JSON. No text, no markdown, no explanations.
 
-        - Only return valid JSON.
-        - Do not invent extra fields not present in the schema.
-        - If information is missing, leave the field empty or null.
+        Example for participant_goals:
+        Document:
+        1. Develop skills to live independently. Next: Look for housing options.
+        2. Improve mobility. Next: Start physiotherapy.
+
+        Schema expects:
+        "participant_goals": [
+        {{"goal": "Develop skills to live independently", "next_steps": "Look for housing options"}},
+        {{"goal": "Improve mobility", "next_steps": "Start physiotherapy"}}
+        ]
+
+        Now fill this schema:
 
         Schema:
         {json.dumps(schema, indent=2)}
 
         Document:
-        {text[:4000]}  # limit prompt size
+        {text[:4000]}
         """
 
-        response = genai.GenerativeModel("gemini-1.5-flash").generate_content(prompt)
+        response = genai.GenerativeModel("gemini-2.5-flash").generate_content(prompt)
         raw_text = response.text.strip()
 
-        # Some responses may include ```json ... ```
         if raw_text.startswith("```"):
             raw_text = raw_text.strip("`").replace("json", "", 1).strip()
 
         try:
             extracted_json = json.loads(raw_text)
         except Exception:
-            extracted_json = schema  # fallback to empty schema
+            extracted_json = schema  # fallback
 
         return {
             "template_type": template_type,
             "extracted": extracted_json,
             "markdown_summary": f"### Extracted {template_type}\n```json\n{json.dumps(extracted_json, indent=2)}\n```"
         }
+
 
     # ----------------- Step 4: Process with Schema -----------------
     def process_with_schema(self, client_id: int, template_type: str) -> dict:

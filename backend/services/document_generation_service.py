@@ -48,8 +48,6 @@ class DocumentGenerationService:
             "change_of_circumstances": "change_of_circumstances.json",
             "progress_report": "progress_report.json",
             "support_plan": "support_plan_assessment.json",
-            "support_plan_assessment": "support_plan_assessment.json",
-            "assessment": "assessment.json",
             "implementation_report": "implementation_report.json",
         }
 
