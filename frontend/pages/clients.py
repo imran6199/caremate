@@ -170,7 +170,7 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
                         file_path=file_path
                     )
 
-                    st.success(f"✅ Document uploaded & raw text stored for {template_type}")
+                    st.success(f"✅ Document uploaded & raw text stored")
 
                 # Success
                 st.session_state.client_created = new_client.full_name

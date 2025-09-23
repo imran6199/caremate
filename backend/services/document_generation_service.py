@@ -219,16 +219,6 @@ class DocumentGenerationService:
         # ✅ Normalize everything so docxtpl sees only safe strings/scalars
         context_data = self._normalize_for_docxtpl(context_data)
 
-        # Debug
-        try:
-            print("=== CONTEXT DATA BEING PASSED TO TEMPLATE ===")
-            print(f"Template Type: {template_type}, Client ID: {client.id}")
-            print("📥 RAW EXTRACTED (from DB):", extracted)
-            print("📤 Final participant object:", context_data.get("participant"))
-            print("=" * 50)
-        except Exception:
-            pass
-
         return context_data
 
     # ------------------ main generation ------------------
@@ -295,3 +285,4 @@ class DocumentGenerationService:
 
         except Exception as e:
             raise Exception(f"Document generation failed: {str(e)}")
+            print(f"Document generation failed: {str(e)}")
