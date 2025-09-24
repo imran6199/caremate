@@ -94,7 +94,7 @@ def init_database():
             plan_end_date DATE,
             email VARCHAR(100),
             phone VARCHAR(20),
-            conditions TEXT,  -- JSON array
+            conditions TEXT,
             coordinator_notes TEXT,
             goals_advocacy BOOLEAN DEFAULT 0,
             goals_support BOOLEAN DEFAULT 0,
@@ -105,34 +105,48 @@ def init_database():
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
-    
+
+    # ✅ client extracted 
+    db.execute_query("""
+        CREATE TABLE IF NOT EXISTS client_extracted_data (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            client_id INTEGER REFERENCES client_folders(id),
+            template_type VARCHAR(50),
+            raw_json TEXT,
+            extracted_json TEXT,
+            markdown_summary TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
     # Client documents table
     db.execute_query("""
         CREATE TABLE IF NOT EXISTS client_documents (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             client_id INTEGER REFERENCES client_folders(id),
             document_name VARCHAR(255) NOT NULL,
-            document_type VARCHAR(50),  -- 'ot_report', 'ndis_plan', 'other'
+            document_type VARCHAR(50),
             file_path VARCHAR(500),
             extracted_content TEXT,
             uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
-    
+
     # Document templates table
     db.execute_query("""
         CREATE TABLE IF NOT EXISTS document_templates (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name VARCHAR(100) NOT NULL,
-            template_type VARCHAR(50) NOT NULL,  -- 'change_of_circumstance', etc.
+            template_type VARCHAR(50) NOT NULL,
             template_path VARCHAR(255),
             description TEXT,
-            fields_config TEXT,  -- JSON
+            fields_config TEXT,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             is_active BOOLEAN DEFAULT 1
         )
     """)
-    
+
     # Generated documents table
     db.execute_query("""
         CREATE TABLE IF NOT EXISTS generated_documents (
@@ -140,18 +154,19 @@ def init_database():
             coordinator_id INTEGER REFERENCES coordinator_profiles(id),
             client_id INTEGER REFERENCES client_folders(id),
             template_id INTEGER REFERENCES document_templates(id),
+            template_type VARCHAR(50),  -- ✅ add this column
             document_name VARCHAR(255),
             content TEXT,
             output_path VARCHAR(500),
             version INTEGER DEFAULT 1,
             credits_used INTEGER DEFAULT 0,
-            status VARCHAR(20) DEFAULT 'draft',  -- 'draft', 'final'
+            status VARCHAR(20) DEFAULT 'draft',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
-    
-    # Document versions table (for edit tracking)
+
+    # Document versions table
     db.execute_query("""
         CREATE TABLE IF NOT EXISTS document_versions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
