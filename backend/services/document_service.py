@@ -65,3 +65,11 @@ class DocumentService:
         doc.save(output_path)
 
         return os.path.abspath(output_path)  # return absolute path for frontend
+
+    def render_template(self, template_path: str, context: dict, client_id: int, template_type: str) -> str:
+        """
+        Convenience wrapper for DocumentGenerationService.
+        Uses generate_docx_from_template under the hood.
+        """
+        filename = f"{template_type}_client{client_id}"
+        return self.generate_docx_from_template(template_path, context, filename)

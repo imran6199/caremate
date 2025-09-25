@@ -2,11 +2,13 @@
 import streamlit as st
 from backend.services.extraction_service import ExtractionService
 from backend.services.document_generation_service import DocumentGenerationService
+import os
 import json
+from config.database import DatabaseManager
 
 
 def show():
-    """Templates page – run extraction & generate documents"""
+    """Templates page – run extraction & generate combined document"""
     st.title("📑 Templates & Document Generation")
 
     if not st.session_state.get("current_client"):
@@ -19,51 +21,116 @@ def show():
 
     extractor = ExtractionService()
     generator = DocumentGenerationService()
+    db = DatabaseManager()
 
-    # ---- Step 1: Choose Template Type ----
+    # ---- Step 1: Choose Template Type (used for schema + final DOCX style) ----
     template_type = st.selectbox(
         "📌 Select Template Type",
-        ["change_of_circumstance", "progress_report", "implementation_report", "support_plan"]
+        ["change_of_circumstance", "progress_report", "implementation_report", "support_plan"],
+        help="This determines which DOCX template/style will be used when generating"
     )
 
     st.markdown("---")
 
-    # ---- Step 2: Run Gemini Extraction ----
+    # ---- Step 2: Run Gemini Extraction for all uploaded docs ----
     st.markdown("### 🧠 Run Extraction with Gemini")
 
-    if st.button("⚡ Run Extraction"):
-        try:
-            structured = extractor.process_with_schema(client_id, template_type)
-            st.success("✅ Extraction completed successfully!")
+    if st.button("⚡ Run Extraction for All Uploaded Documents"):
+        query = """
+            SELECT id, raw_json, created_at
+            FROM client_extracted_data
+            WHERE client_id = ?
+            ORDER BY created_at ASC
+        """
+        files = db.execute_query(query, (client_id,))
 
-            # Show extracted JSON
-            st.json(structured.get("extracted", {}))
+        if not files:
+            st.warning("⚠️ No documents uploaded for this client.")
+        else:
+            for row in files:
+                file_id = row["id"]
+                st.subheader(f"📄 Extracting File {file_id} (Uploaded: {row['created_at']})")
 
-            # Show Markdown preview
-            st.markdown("### 📄 Extracted Summary")
-            st.markdown(structured.get("markdown_summary", ""))
-
-        except Exception as e:
-            st.error(f"❌ Error running extraction: {e}")
+                try:
+                    structured = extractor.process_with_schema(
+                        client_id=client_id,
+                        template_type=template_type,
+                        file_id=file_id
+                    )
+                    st.success(f"✅ Extraction completed for File {file_id}")
+                    st.json(structured.get("extracted", {}))
+                except Exception as e:
+                    st.error(f"❌ Error extracting File {file_id}: {e}")
 
     st.markdown("---")
 
-    # ---- Step 3: Generate DOCX ----
-    st.markdown("### 📄 Generate Word Document")
+    # ---- Step 3: Preview merged JSON before generation ----
+    st.markdown("### 🔎 Preview Merged Extracted Data")
 
-    context_notes = st.text_area("Add extra context (optional)")
+    preview_clicked = st.button("👀 Show Merged JSON Preview")
+    merged_json = {}
+
+    if preview_clicked:
+        try:
+            query = """
+                SELECT extracted_json
+                FROM client_extracted_data
+                WHERE client_id = ? AND template_type = ?
+                ORDER BY created_at ASC
+            """
+            rows = db.execute_query(query, (client_id, template_type))
+
+            if not rows:
+                st.warning("⚠️ No extracted JSON found for this client.")
+            else:
+                for row in rows:
+                    try:
+                        data = json.loads(row["extracted_json"])
+                    except Exception:
+                        continue
+
+                    for key, value in data.items():
+                        if isinstance(value, list):
+                            merged_json.setdefault(key, []).extend(value)
+                        elif isinstance(value, str):
+                            merged_json[key] = merged_json.get(key, "") + "\n" + value
+                        else:
+                            merged_json[key] = value
+
+                if merged_json:
+                    st.success("✅ Merged JSON generated from all extracted docs")
+                    st.json(merged_json)
+                else:
+                    st.warning("⚠️ No valid data found in extracted JSONs.")
+
+        except Exception as e:
+            st.error(f"❌ Error merging JSON: {e}")
+
+    st.markdown("---")
+
+    # ---- Step 4: Generate combined DOCX ----
+    st.markdown("### 📄 Generate Combined Word Document")
+
+    context_notes = st.text_area("Add extra context (optional, applied globally)")
     coordinator_data = st.session_state.coordinator_profile or {}
 
-    if st.button("📝 Generate Document"):
+    if st.button("📝 Generate Combined Document"):
         try:
-            result = generator.generate_docx_document(
+            result = generator.generate_combined_docx(
                 client_id=client_id,
-                template_type=template_type,
+                template_type=template_type,  # still needed to decide DOCX style
                 context=context_notes,
                 coordinator_data=coordinator_data,
             )
-            st.success(f"✅ Document generated: {result['document_name']}")
-            st.write(f"📂 Saved at: {result['output_path']}")
+            st.success(f"✅ Combined document generated: {result['document_name']}")
 
+            if os.path.exists(result["output_path"]):
+                with open(result["output_path"], "rb") as f:
+                    st.download_button(
+                        label=f"⬇️ Download Combined DOCX",
+                        data=f,
+                        file_name=os.path.basename(result["output_path"]),
+                        mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    )
         except Exception as e:
-            st.error(f"❌ Error generating document: {e}")
+            st.error(f"❌ Error generating combined document: {e}")

@@ -6,6 +6,7 @@ import docx
 import PyPDF2
 from config.database import DatabaseManager
 import google.generativeai as genai
+import sqlite3
 
 
 class ExtractionService:
@@ -46,22 +47,28 @@ class ExtractionService:
             raise ValueError(f"Unsupported file type: {ext}")
 
     # ----------------- Step 1: Store Raw Document -----------------
-    def store_raw_document(self, client_id: int, template_type: str, file_path: str):
+    def store_raw_document(self, client_id: int, template_type: str, file_path: str, doc_type: str = "Other"):
         """Extract text from uploaded file and store raw version in DB"""
         text = self._extract_text(file_path)
+        file_name = os.path.basename(file_path)
 
         query = """
             INSERT INTO client_extracted_data
-            (client_id, template_type, raw_json, created_at)
-            VALUES (?, ?, ?, ?)
+            (client_id, file_name, file_path, doc_type, template_type, raw_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
         """
         self.db.execute_insert(query, (
             client_id,
+            file_name,
+            file_path,
+            doc_type,
             template_type,
             text,
             datetime.now().isoformat()
         ))
-        print(f"✅ Raw text stored for client {client_id}, template {template_type}")
+
+        print(f"✅ Raw text stored for client {client_id}, file {file_name}, type {doc_type}, template {template_type}")
+
 
     # ----------------- Step 2: Load Template Schema -----------------
     def _load_template_schema(self, template_type: str) -> dict:
@@ -138,49 +145,67 @@ class ExtractionService:
             "markdown_summary": f"### Extracted {template_type}\n```json\n{json.dumps(extracted_json, indent=2)}\n```"
         }
 
+     # ----------------- Step 4: Process with Schema -----------------
 
-    # ----------------- Step 4: Process with Schema -----------------
-    def process_with_schema(self, client_id: int, template_type: str) -> dict:
+    def process_with_schema(self, client_id: int, template_type: str, file_id: int = None, process_all: bool = False) -> list:
         """
-        Take stored raw text → load schema → call Gemini → save structured JSON.
-        Always reuses the latest raw text for the client, regardless of template_type.
+        Process raw docs → extract JSON + summary using Gemini.
+        If file_id is given → process that file only.
+        If process_all=True → process all uploaded docs for this client.
         """
-        # 1️⃣ Get latest raw text for this client (ignore template_type)
-        query = """
-            SELECT id, raw_json
-            FROM client_extracted_data
-            WHERE client_id = ?
-            ORDER BY created_at DESC
-            LIMIT 1
-        """
-        rows = self.db.execute_query(query, (client_id,))
+        if process_all:
+            query = "SELECT id, raw_json FROM client_extracted_data WHERE client_id = ?"
+            rows = self.db.execute_query(query, (client_id,))
+        elif file_id:
+            query = "SELECT id, raw_json FROM client_extracted_data WHERE client_id = ? AND id = ? LIMIT 1"
+            rows = self.db.execute_query(query, (client_id, file_id))
+        else:
+            query = "SELECT id, raw_json FROM client_extracted_data WHERE client_id = ? ORDER BY created_at DESC LIMIT 1"
+            rows = self.db.execute_query(query, (client_id,))
+
         if not rows:
             raise ValueError(f"No raw text found for client {client_id}")
 
-        row = rows[0]
-        raw_text = row["raw_json"] if "raw_json" in row.keys() else row[1]
-
-        # 2️⃣ Load schema
+        processed_results = []
         schema = self._load_template_schema(template_type)
 
-        # 3️⃣ Ask Gemini to extract structured info
-        structured = self._call_gemini(template_type, schema, raw_text)
+        for row in rows:
+            # ✅ sqlite3.Row support + dict + tuple
+            if isinstance(row, dict):
+                file_id = row.get("id")
+                raw_text = row.get("raw_json")
+            elif isinstance(row, sqlite3.Row):
+                file_id = row["id"]
+                raw_text = row["raw_json"]
+            elif isinstance(row, (list, tuple)):
+                file_id = row[0] if len(row) > 0 else None
+                raw_text = row[1] if len(row) > 1 else None
+            else:
+                raise ValueError(f"Unsupported row type: {type(row)}")
 
-        # 4️⃣ Store extracted JSON as a new row (so you can keep multiple templates for one raw file)
-        insert_query = """
-            INSERT INTO client_extracted_data
-            (client_id, template_type, raw_json, extracted_json, markdown_summary, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-        """
-        self.db.execute_insert(insert_query, (
-            client_id,
-            template_type,
-            raw_text,
-            json.dumps(structured["extracted"], indent=2),
-            structured["markdown_summary"],
-            datetime.now().isoformat(),
-            datetime.now().isoformat(),
-        ))
+            if not raw_text:
+                continue
 
-        print(f"✅ Processed raw → structured for client {client_id}, template {template_type}")
-        return structured
+            structured = self._call_gemini(template_type, schema, raw_text)
+
+            update_query = """
+                UPDATE client_extracted_data
+                SET template_type = ?, extracted_json = ?, markdown_summary = ?, updated_at = ?
+                WHERE id = ?
+            """
+            self.db.execute_update(update_query, (
+                template_type,
+                json.dumps(structured["extracted"], indent=2),
+                structured["markdown_summary"],
+                datetime.now().isoformat(),
+                file_id
+            ))
+
+            processed_results.append({
+                "file_id": file_id,
+                "template_type": template_type,
+                "extracted": structured["extracted"],
+                "markdown_summary": structured["markdown_summary"]
+            })
+
+        return processed_results

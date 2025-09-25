@@ -106,12 +106,15 @@ def init_database():
         )
     """)
 
-    # ✅ client extracted 
+    # Client extracted data (multiple docs per client)
     db.execute_query("""
         CREATE TABLE IF NOT EXISTS client_extracted_data (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             client_id INTEGER REFERENCES client_folders(id),
-            template_type VARCHAR(50),
+            file_name VARCHAR(255),
+            file_path VARCHAR(500),
+            doc_type VARCHAR(100), -- OT Report, NDIS Plan, etc.
+            template_type VARCHAR(100),
             raw_json TEXT,
             extracted_json TEXT,
             markdown_summary TEXT,
@@ -119,6 +122,7 @@ def init_database():
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+
 
     # Client documents table
     db.execute_query("""

@@ -4,6 +4,7 @@ from typing import List, Dict, Any, Optional
 from pathlib import Path
 from config.database import DatabaseManager
 
+
 class TemplateService:
     """Service for managing DOCX NDIS document templates"""
     
@@ -174,3 +175,16 @@ class TemplateService:
                 template['fields_config'] = {}
         
         return template
+
+    # ✅ NEW FUNCTION
+    def get_template_path(self, template_type: str) -> str:
+        """Return the file system path of the DOCX template for a given type"""
+        template = self.get_template_by_type(template_type)
+        if not template:
+            raise ValueError(f"No template found for type '{template_type}' in DB")
+
+        path = Path(template["template_path"])
+        if not path.exists():
+            raise FileNotFoundError(f"Template file not found: {path}")
+
+        return str(path.resolve())

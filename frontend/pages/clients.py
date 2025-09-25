@@ -121,11 +121,12 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
         goals_other = st.text_area("Other Goals/Needs")
         coordinator_notes = st.text_area("Coordinator Notes")
 
-        # ✅ Upload OT/NDIS report at creation
-        uploaded_doc = st.file_uploader(
-            "📤 Upload initial document (optional)",
+        # ✅ Allow multiple docs at creation
+        uploaded_docs = st.file_uploader(
+            "📤 Upload initial documents (optional, multiple allowed)",
             type=["pdf", "docx", "txt"],
-            help="Upload OT Report, NDIS Plan, etc."
+            accept_multiple_files=True,
+            help="Upload OT Reports, NDIS Plans, etc."
         )
 
         submitted = st.form_submit_button("💾 Create Client Folder", type="primary")
@@ -155,22 +156,22 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
                 )
                 new_client = client_service.create_client_folder(client_data)
 
-                # Step 2: If document uploaded → only store raw text
-                if uploaded_doc:
-                    tmp_dir = tempfile.mkdtemp()
-                    file_path = os.path.join(tmp_dir, uploaded_doc.name)
-                    with open(file_path, "wb") as f:
-                        f.write(uploaded_doc.getbuffer())
-
+                # Step 2: Store each uploaded doc (raw only)
+                if uploaded_docs:
                     extractor = ExtractionService()
-                    template_type = "change_of_circumstance"  # default guess
-                    extractor.store_raw_document(
-                        client_id=new_client.id,
-                        template_type=template_type,
-                        file_path=file_path
-                    )
+                    for doc in uploaded_docs:
+                        tmp_dir = tempfile.mkdtemp()
+                        file_path = os.path.join(tmp_dir, doc.name)
+                        with open(file_path, "wb") as f:
+                            f.write(doc.getbuffer())
 
-                    st.success(f"✅ Document uploaded & raw text stored")
+                        extractor.store_raw_document(
+                            client_id=new_client.id,
+                            template_type="",  # leave empty until processed in Templates page
+                            file_path=file_path
+                        )
+
+                    st.success(f"✅ {len(uploaded_docs)} document(s) uploaded & raw text stored")
 
                 # Success
                 st.session_state.client_created = new_client.full_name
@@ -213,7 +214,7 @@ def show_client_documents(client):
         st.info("📁 No documents uploaded yet.")
     else:
         for row in rows:
-            with st.expander(f"📄 {row['template_type']} (Uploaded: {row['created_at']})"):
+            with st.expander(f"📄 Document {row['id']} (Uploaded: {row['created_at']})"):
                 if row["markdown_summary"]:
                     st.markdown(f"**AI Summary:**\n\n{row['markdown_summary']}")
                 if row["extracted_json"]:
@@ -222,39 +223,34 @@ def show_client_documents(client):
                     except:
                         st.text(row["extracted_json"])
                 if not row["extracted_json"]:
-                    st.warning("⚠️ Extraction not yet processed. Run from Templates page.")
+                    st.warning("⚠️ Not extracted yet. Go to Templates page to process.")
 
-    # ---- Upload new document ----
-    st.markdown("**📤 Upload New Document**")
-    uploaded_file = st.file_uploader(
-        "Choose file",
+    # ---- Upload new documents ----
+    st.markdown("**📤 Upload New Document(s)**")
+    uploaded_files = st.file_uploader(
+        "Choose file(s)",
         type=["pdf", "docx", "txt"],
-        help="Upload OT reports, NDIS plans, or other relevant documents"
+        help="Upload OT reports, NDIS plans, or other relevant documents",
+        accept_multiple_files=True
     )
 
-    if uploaded_file:
-        doc_type = st.selectbox(
-            "Document Type",
-            ["OT Report", "NDIS Plan", "Psychology Report", "Medical Report", "Other"]
-        )
-
-        if st.button("📤 Upload & Store Raw"):
-            try:
+    if uploaded_files and st.button("📤 Upload & Store Raw"):
+        try:
+            extractor = ExtractionService()
+            for file in uploaded_files:
                 tmp_dir = tempfile.mkdtemp()
-                file_path = os.path.join(tmp_dir, uploaded_file.name)
+                file_path = os.path.join(tmp_dir, file.name)
                 with open(file_path, "wb") as f:
-                    f.write(uploaded_file.getbuffer())
+                    f.write(file.getbuffer())
 
-                extractor = ExtractionService()
-                template_type = "change_of_circumstance" if doc_type == "OT Report" else "progress_report"
                 extractor.store_raw_document(
                     client_id=client.id,
-                    template_type=template_type,
+                    template_type="",  # leave empty until processed
                     file_path=file_path
                 )
 
-                st.success(f"✅ {uploaded_file.name} uploaded & raw text stored.")
-                st.rerun()
+            st.success(f"✅ {len(uploaded_files)} file(s) uploaded & raw text stored.")
+            st.rerun()
 
-            except Exception as e:
-                st.error(f"❌ Error during upload: {str(e)}")
+        except Exception as e:
+            st.error(f"❌ Error during upload: {str(e)}")
