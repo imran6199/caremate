@@ -79,6 +79,40 @@ class DocumentGenerationService:
             template_type=template_type
         )
 
+    # ------------------ inject client + coordinator ------------------
+    def _inject_client_and_coordinator(self, merged_data: dict, client_id: int, coordinator_data: dict, context: str):
+        """Adds client + coordinator info into merged_data with both nested and flat aliases."""
+        merged_data["extra_context"] = context or ""
+
+        # ✅ Flatten coordinator fields
+        if coordinator_data:
+            merged_data["coordinator"] = coordinator_data
+            merged_data["coordinator_name"] = coordinator_data.get("coordinator_name", "")
+            merged_data["provider_name"] = coordinator_data.get("provider_name", "")
+            merged_data["coordinator_email"] = coordinator_data.get("email", "")
+            merged_data["coordinator_phone"] = coordinator_data.get("phone", "")
+
+        # ✅ Client profile
+        client = self.client_service.get_client_by_id(client_id)
+        if client:
+            merged_data["full_name"] = client.full_name
+            merged_data["ndis_number"] = client.ndis_number
+            merged_data["plan_start_date"] = _format_date(client.plan_start_date)
+            merged_data["plan_end_date"] = _format_date(client.plan_end_date)
+            merged_data["email"] = client.email or ""
+            merged_data["phone"] = client.phone or ""
+
+            merged_data["participant"] = {
+                "name": client.full_name,
+                "ndis_number": client.ndis_number,
+                "email": client.email or "",
+                "phone": client.phone or "",
+                "plan_start_date": _format_date(client.plan_start_date),
+                "plan_end_date": _format_date(client.plan_end_date),
+            }
+
+        return merged_data
+
     # ------------------ generate for one template ------------------
     def generate_docx_document(
         self, client_id: int, template_type: str, context: str = "", coordinator_data: dict = {}
@@ -87,7 +121,6 @@ class DocumentGenerationService:
         Generate DOCX document for a client by merging all extracted_json
         entries of the same template_type.
         """
-        # 1️⃣ Fetch all extracted_json for this client + template_type
         query = """
             SELECT extracted_json
             FROM client_extracted_data
@@ -99,60 +132,50 @@ class DocumentGenerationService:
         if not rows:
             raise ValueError(f"No extracted data found for client {client_id}, template {template_type}")
 
-        # 2️⃣ Merge all JSONs
         merged_data = {}
         for row in rows:
             try:
                 raw_json = None
 
-                # Case 1: sqlite3.Row / dict-like
-                if isinstance(row, dict) or hasattr(row, "keys"):
+                # sqlite3.Row
+                if hasattr(row, "keys"):
+                    raw_json = row["extracted_json"]
+
+                # dict
+                elif isinstance(row, dict):
                     raw_json = row.get("extracted_json")
 
-                # Case 2: tuple
-                elif isinstance(row, (list, tuple)) and len(row) > 0:
-                    raw_json = row[0]
+                # tuple or list
+                elif isinstance(row, (list, tuple)):
+                    if len(row) == 1:
+                        raw_json = row[0]
+                    elif len(row) > 1:
+                        for val in row:
+                            if isinstance(val, str) and (val.strip().startswith("{") or val.strip().startswith("[")):
+                                raw_json = val
+                                break
 
                 if not raw_json:
                     continue
 
                 data = json.loads(raw_json)
-
-                for key, value in data.items():
-                    if isinstance(value, list):
-                        merged_data.setdefault(key, []).extend(value)
-                    elif isinstance(value, str):
-                        merged_data[key] = merged_data.get(key, "") + "\n" + value
-                    else:
-                        merged_data[key] = value
+                _deep_merge(merged_data, data)
 
             except Exception as e:
                 print(f"⚠️ Skipping row during merge: {e}")
                 continue
 
-        # 3️⃣ Add coordinator + context
-        merged_data["extra_context"] = context
-        merged_data["coordinator"] = coordinator_data
+        # Inject client + coordinator info
+        merged_data = self._inject_client_and_coordinator(merged_data, client_id, coordinator_data, context)
 
-        # 4️⃣ Fetch client profile
-        client = self.client_service.get_client_by_id(client_id)
-        if client:
-            merged_data["full_name"] = client.full_name
-            merged_data["ndis_number"] = client.ndis_number
-            merged_data["plan_start_date"] = _format_date(client.plan_start_date)
-            merged_data["plan_end_date"] = _format_date(client.plan_end_date)
-            merged_data["email"] = client.email or ""
-            merged_data["phone"] = client.phone or ""
+        # Normalize for docxtpl
+        merged_data = self._normalize_for_docxtpl(merged_data)
 
-        # 5️⃣ Render DOCX
-        template_file = self.doc_service.get_template_path(template_type)
-        output_path = self.doc_service.generate_docx_from_template(
-            template_file,
-            merged_data,
-            f"{client_id}_{template_type}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-        )
+        # Render DOCX
+        template_file = self._get_template_file(template_type)
+        output_path = self._render_to_docx(template_file, merged_data, client_id, template_type)
 
-        # 6️⃣ Save reference in DB
+        # Save record in DB
         insert_query = """
             INSERT INTO generated_documents
             (client_id, template_type, document_name, output_path, created_at)
@@ -172,13 +195,9 @@ class DocumentGenerationService:
             "merged_json": merged_data
         }
 
-
-    # ------------------ NEW: generate combined across all docs ------------------
+    # ------------------ generate combined across all docs ------------------
     def generate_combined_docx(self, client_id: int, template_type: str, context: str = "", coordinator_data: dict = {}):
-        """
-        Merge ALL extracted JSONs for this client (all uploaded docs)
-        into one combined DOCX document.
-        """
+        """Merge ALL extracted JSONs for this client (all uploaded docs) into one combined DOCX document."""
         query = """
             SELECT extracted_json
             FROM client_extracted_data
@@ -192,13 +211,39 @@ class DocumentGenerationService:
         merged_data = {}
         for row in rows:
             try:
-                data = json.loads(row["extracted_json"])
-            except Exception:
-                continue
-            _deep_merge(merged_data, data)
+                raw_json = None
 
-        merged_data["extra_context"] = context
-        merged_data["coordinator"] = coordinator_data
+                # sqlite3.Row or dict
+                if isinstance(row, dict) or hasattr(row, "keys"):
+                    raw_json = row.get("extracted_json") if isinstance(row, dict) else row["extracted_json"]
+
+                # tuple or list
+                elif isinstance(row, (list, tuple)):
+                    # if row only has one element, it's the JSON string
+                    if len(row) == 1:
+                        raw_json = row[0]
+                    elif len(row) > 1:
+                        # try to find JSON-looking element
+                        for val in row:
+                            if isinstance(val, str) and (val.strip().startswith("{") or val.strip().startswith("[")):
+                                raw_json = val
+                                break
+
+                if not raw_json:
+                    continue
+
+                data = json.loads(raw_json)
+                _deep_merge(merged_data, data)
+
+            except Exception as e:
+                print(f"⚠️ Skipping row during merge: {e}")
+                continue
+
+
+        # Inject client + coordinator
+        merged_data = self._inject_client_and_coordinator(merged_data, client_id, coordinator_data, context)
+
+        # Normalize
         merged_data = self._normalize_for_docxtpl(merged_data)
 
         template_file = self._get_template_file(template_type)
