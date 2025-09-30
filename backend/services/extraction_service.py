@@ -148,64 +148,64 @@ class ExtractionService:
      # ----------------- Step 4: Process with Schema -----------------
 
     def process_with_schema(self, client_id: int, template_type: str, file_id: int = None, process_all: bool = False) -> list:
-        """
-        Process raw docs → extract JSON + summary using Gemini.
-        If file_id is given → process that file only.
-        If process_all=True → process all uploaded docs for this client.
-        """
-        if process_all:
-            query = "SELECT id, raw_json FROM client_extracted_data WHERE client_id = ?"
-            rows = self.db.execute_query(query, (client_id,))
-        elif file_id:
-            query = "SELECT id, raw_json FROM client_extracted_data WHERE client_id = ? AND id = ? LIMIT 1"
-            rows = self.db.execute_query(query, (client_id, file_id))
-        else:
-            query = "SELECT id, raw_json FROM client_extracted_data WHERE client_id = ? ORDER BY created_at DESC LIMIT 1"
-            rows = self.db.execute_query(query, (client_id,))
-
-        if not rows:
-            raise ValueError(f"No raw text found for client {client_id}")
-
-        processed_results = []
-        schema = self._load_template_schema(template_type)
-
-        for row in rows:
-            # ✅ sqlite3.Row support + dict + tuple
-            if isinstance(row, dict):
-                file_id = row.get("id")
-                raw_text = row.get("raw_json")
-            elif isinstance(row, sqlite3.Row):
-                file_id = row["id"]
-                raw_text = row["raw_json"]
-            elif isinstance(row, (list, tuple)):
-                file_id = row[0] if len(row) > 0 else None
-                raw_text = row[1] if len(row) > 1 else None
-            else:
-                raise ValueError(f"Unsupported row type: {type(row)}")
-
-            if not raw_text:
-                continue
-
-            structured = self._call_gemini(template_type, schema, raw_text)
-
-            update_query = """
-                UPDATE client_extracted_data
-                SET template_type = ?, extracted_json = ?, markdown_summary = ?, updated_at = ?
-                WHERE id = ?
             """
-            self.db.execute_update(update_query, (
-                template_type,
-                json.dumps(structured["extracted"], indent=2),
-                structured["markdown_summary"],
-                datetime.now().isoformat(),
-                file_id
-            ))
+            Process raw docs → extract JSON + summary using Gemini.
+            If file_id is given → process that file only.
+            If process_all=True → process all uploaded docs for this client.
+            """
+            if process_all:
+                query = "SELECT id, raw_json FROM client_extracted_data WHERE client_id = ?"
+                rows = self.db.execute_query(query, (client_id,))
+            elif file_id:
+                query = "SELECT id, raw_json FROM client_extracted_data WHERE client_id = ? AND id = ? LIMIT 1"
+                rows = self.db.execute_query(query, (client_id, file_id))
+            else:
+                query = "SELECT id, raw_json FROM client_extracted_data WHERE client_id = ? ORDER BY created_at DESC LIMIT 1"
+                rows = self.db.execute_query(query, (client_id,))
 
-            processed_results.append({
-                "file_id": file_id,
-                "template_type": template_type,
-                "extracted": structured["extracted"],
-                "markdown_summary": structured["markdown_summary"]
-            })
+            if not rows:
+                raise ValueError(f"No raw text found for client {client_id}")
 
-        return processed_results
+            processed_results = []
+            schema = self._load_template_schema(template_type)
+
+            for row in rows:
+                # ✅ sqlite3.Row support + dict + tuple
+                if isinstance(row, dict):
+                    file_id = row.get("id")
+                    raw_text = row.get("raw_json")
+                elif isinstance(row, sqlite3.Row):
+                    file_id = row["id"]
+                    raw_text = row["raw_json"]
+                elif isinstance(row, (list, tuple)):
+                    file_id = row[0] if len(row) > 0 else None
+                    raw_text = row[1] if len(row) > 1 else None
+                else:
+                    raise ValueError(f"Unsupported row type: {type(row)}")
+
+                if not raw_text:
+                    continue
+
+                structured = self._call_gemini(template_type, schema, raw_text)
+
+                update_query = """
+                    UPDATE client_extracted_data
+                    SET template_type = ?, extracted_json = ?, markdown_summary = ?, updated_at = ?
+                    WHERE id = ?
+                """
+                self.db.execute_update(update_query, (
+                    template_type,
+                    json.dumps(structured["extracted"], indent=2),
+                    structured["markdown_summary"],
+                    datetime.now().isoformat(),
+                    file_id
+                ))
+
+                processed_results.append({
+                    "file_id": file_id,
+                    "template_type": template_type,
+                    "extracted": structured["extracted"],
+                    "markdown_summary": structured["markdown_summary"]
+                })
+
+            return processed_results

@@ -1,5 +1,12 @@
 import os
 from docxtpl import DocxTemplate
+from jinja2 import Environment, FileSystemLoader, Undefined
+
+
+class SilentUndefined(Undefined):
+    """Return empty string instead of raising error for missing placeholders."""
+    def _fail_with_undefined_error(self, *args, **kwargs):
+        return ""
 
 
 def _flatten_dict(d: dict, parent_key: str = "", sep: str = ".") -> dict:
@@ -14,7 +21,7 @@ def _flatten_dict(d: dict, parent_key: str = "", sep: str = ".") -> dict:
         if isinstance(v, dict):
             items.update(_flatten_dict(v, new_key, sep=sep))
         else:
-            items[new_key] = v
+            items[new_key] = v if v is not None else ""
     return items
 
 
@@ -42,24 +49,31 @@ class DocumentService:
         return path
 
     def generate_docx_from_template(self, template_path: str, context_data: dict, filename: str) -> str:
-        """Generate DOCX document from template and data"""
+        """Generate DOCX document from template and data safely."""
         if not os.path.exists(template_path):
             raise FileNotFoundError(f"Template file not found: {template_path}")
 
         # ✅ Load template
         doc = DocxTemplate(template_path)
 
-        # ✅ Flatten nested dict so {{participant_details.name}} works
+        # ✅ Flatten nested dict
         flat_context = _flatten_dict(context_data)
 
         # ✅ Merge original + flattened
         render_context = {**context_data, **flat_context}
 
-        # ✅ Render placeholders
-        doc.render(render_context)
+        # ✅ Setup safe Jinja2 environment
+        jinja_env = Environment(
+            loader=FileSystemLoader(os.path.dirname(template_path)),
+            undefined=SilentUndefined
+        )
+
+        # ✅ Render safely
+        doc.render(render_context, jinja_env)
 
         # ✅ Build output path (single .docx extension only)
         output_path = os.path.join(self.base_output, f"{filename}.docx")
+        os.makedirs(os.path.dirname(output_path), exist_ok=True)
 
         # ✅ Save the generated DOCX
         doc.save(output_path)
@@ -67,9 +81,6 @@ class DocumentService:
         return os.path.abspath(output_path)  # return absolute path for frontend
 
     def render_template(self, template_path: str, context: dict, client_id: int, template_type: str) -> str:
-        """
-        Convenience wrapper for DocumentGenerationService.
-        Uses generate_docx_from_template under the hood.
-        """
+        """Wrapper for DocumentGenerationService to generate DOCX with safe rendering."""
         filename = f"{template_type}_client{client_id}"
         return self.generate_docx_from_template(template_path, context, filename)

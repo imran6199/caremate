@@ -64,10 +64,12 @@ def main():
             page_options = ['home', 'profile']
         else:
             page_options = ['home', 'profile', 'clients', 'templates', 'history', 'billing']
-        
+
         page = st.selectbox(
             "Navigate:",
             options=page_options,
+            index=page_options.index(st.session_state.current_page) 
+            if st.session_state.current_page in page_options else 0,
             format_func=lambda x: {
                 'home': '🏠 Home',
                 'profile': '👤 Profile', 
@@ -77,11 +79,12 @@ def main():
                 'billing': '💳 Credits'
             }[x]
         )
-        
-        # Only override session_state if NOT in workflow pages
-        if st.session_state.current_page not in ["generate", "editor"]:
+
+        # Only update session_state if user changes the dropdown
+        if page != st.session_state.current_page:
             st.session_state.current_page = page
-        
+
+                
         st.divider()
         
         # Quick stats

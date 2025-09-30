@@ -1,5 +1,6 @@
-# frontend/pages/profile.py - FIXED Button Issue
+# frontend/pages/profile.py - with phone validation
 import streamlit as st
+import re
 from backend.services.coordinator_service import CoordinatorService
 from backend.models.coordinator import CoordinatorProfileCreate
 
@@ -74,7 +75,7 @@ def show():
     show_create_profile_form(coordinator_service)
 
 def show_create_profile_form(coordinator_service):
-    """Show profile creation form - FIXED VERSION"""
+    """Show profile creation form - with phone validation"""
     
     # Form for data input only
     with st.form("coordinator_profile_form", clear_on_submit=False):
@@ -119,11 +120,18 @@ def show_create_profile_form(coordinator_service):
             return
         
         # Email validation
-        import re
         email_pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
         if not re.match(email_pattern, email):
             st.error("❌ Please enter a valid email address")
             return
+        
+        # Phone validation (optional field)
+        if phone:
+            phone_pattern = r'^\+?\d{8,15}$'  # 8–15 digits, optional +
+            clean_phone = phone.replace(" ", "").replace("-", "")
+            if not re.match(phone_pattern, clean_phone):
+                st.error("❌ Please enter a valid phone number (8–15 digits, may start with +)")
+                return
         
         try:
             with st.spinner("Saving profile to database..."):
@@ -154,31 +162,15 @@ def show_create_profile_form(coordinator_service):
             st.success("✅ Profile created and saved to database successfully!")
             st.balloons()
             
-            # Show success message
-            st.info("Profile saved! You can now create client folders and generate documents.")
+            # ✅ Stay on profile page after save
+            st.session_state.current_page = "profile"
+            st.rerun()
             
         except Exception as e:
             st.error(f"❌ Error saving profile to database: {str(e)}")
-    
-    # Action buttons OUTSIDE the form (after form submission is processed)
-    if (st.session_state.get("coordinator_profile") or {}).get("profile_complete"):
-        st.divider()
-        st.markdown("### 🚀 Next Steps")
-        
-        col1, col2 = st.columns(2)
-        with col1:
-            if st.button("👥 Create Your First Client", type="primary", use_container_width=True):
-                st.session_state.current_page = 'clients'
-                st.session_state.show_create_client = True
-                st.rerun()
-        
-        with col2:
-            if st.button("📋 Browse Templates", use_container_width=True):
-                st.session_state.current_page = 'templates'
-                st.rerun()
 
 def show_edit_profile_form(coordinator_service, current_profile):
-    """Show profile editing form - FIXED VERSION"""
+    """Show profile editing form - with phone validation"""
     st.subheader("✏️ Edit Profile")
     
     # Form for data input only
@@ -228,9 +220,22 @@ def show_edit_profile_form(coordinator_service, current_profile):
             st.error("❌ Please fill in all required fields")
             return
         
+        # Validate email
+        email_pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+        if not re.match(email_pattern, email):
+            st.error("❌ Please enter a valid email address")
+            return
+        
+        # Validate phone (if not empty)
+        if phone:
+            phone_pattern = r'^\+?\d{8,15}$'
+            clean_phone = phone.replace(" ", "").replace("-", "")
+            if not re.match(phone_pattern, clean_phone):
+                st.error("❌ Please enter a valid phone number (8–15 digits, may start with +)")
+                return
+        
         try:
             with st.spinner("Updating profile in database..."):
-                # Update profile in database
                 from config.database import DatabaseManager
                 db = DatabaseManager()
                 

@@ -121,7 +121,6 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
         goals_other = st.text_area("Other Goals/Needs")
         coordinator_notes = st.text_area("Coordinator Notes")
 
-        # ✅ Allow multiple docs at creation
         uploaded_docs = st.file_uploader(
             "📤 Upload initial documents (optional, multiple allowed)",
             type=["pdf", "docx", "txt"],
@@ -132,9 +131,26 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
         submitted = st.form_submit_button("💾 Create Client Folder", type="primary")
 
         if submitted:
+            import re
+            # Required fields
             if not full_name or not ndis_number:
                 st.error("❌ Full Name and NDIS Number required.")
                 return
+
+            # ✅ Email validation (if provided)
+            if email:
+                email_pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+                if not re.match(email_pattern, email):
+                    st.error("❌ Please enter a valid email address")
+                    return
+
+            # ✅ Phone validation (if provided)
+            if phone:
+                phone_pattern = r'^\+?\d{8,15}$'  # allows + and 8–15 digits
+                clean_phone = phone.replace(" ", "").replace("-", "")
+                if not re.match(phone_pattern, clean_phone):
+                    st.error("❌ Please enter a valid phone number (8–15 digits, may start with +)")
+                    return
 
             try:
                 # Step 1: Save client
@@ -156,7 +172,7 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
                 )
                 new_client = client_service.create_client_folder(client_data)
 
-                # Step 2: Store each uploaded doc (raw only)
+                # Step 2: Handle uploaded docs
                 if uploaded_docs:
                     extractor = ExtractionService()
                     for doc in uploaded_docs:
@@ -167,7 +183,7 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
 
                         extractor.store_raw_document(
                             client_id=new_client.id,
-                            template_type="",  # leave empty until processed in Templates page
+                            template_type="",
                             file_path=file_path
                         )
 
@@ -179,7 +195,7 @@ def show_create_client_form(coordinator_id: int, client_service: ClientService):
 
             except Exception as e:
                 st.error(f"❌ Error: {e}")
-
+                
     # ✅ After form, show success message
     if st.session_state.get("client_created"):
         st.success(f"✅ Client created: {st.session_state.client_created}")

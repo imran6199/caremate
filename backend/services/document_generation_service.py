@@ -79,6 +79,34 @@ class DocumentGenerationService:
             template_type=template_type
         )
 
+    def _extract_json(self, row):
+        """Safely extract JSON string from sqlite3.Row, dict, tuple, or list."""
+        raw_json = None
+
+        try:
+            # sqlite3.Row
+            if hasattr(row, "keys"):
+                raw_json = row["extracted_json"]
+
+            # dict
+            elif isinstance(row, dict):
+                raw_json = row.get("extracted_json")
+
+            # tuple or list
+            elif isinstance(row, (list, tuple)):
+                if len(row) == 1:
+                    raw_json = row[0]
+                else:
+                    for val in row:
+                        if isinstance(val, str) and (val.strip().startswith("{") or val.strip().startswith("[")):
+                            raw_json = val
+                            break
+
+        except Exception as e:
+            print(f"⚠️ Error extracting JSON from row {row}: {e}")
+
+        return raw_json
+
     # ------------------ inject client + coordinator ------------------
     def _inject_client_and_coordinator(self, merged_data: dict, client_id: int, coordinator_data: dict, context: str):
         """Adds client + coordinator info into merged_data with both nested and flat aliases."""
@@ -134,33 +162,12 @@ class DocumentGenerationService:
 
         merged_data = {}
         for row in rows:
+            raw_json = self._extract_json(row)
+            if not raw_json:
+                continue
             try:
-                raw_json = None
-
-                # sqlite3.Row
-                if hasattr(row, "keys"):
-                    raw_json = row["extracted_json"]
-
-                # dict
-                elif isinstance(row, dict):
-                    raw_json = row.get("extracted_json")
-
-                # tuple or list
-                elif isinstance(row, (list, tuple)):
-                    if len(row) == 1:
-                        raw_json = row[0]
-                    elif len(row) > 1:
-                        for val in row:
-                            if isinstance(val, str) and (val.strip().startswith("{") or val.strip().startswith("[")):
-                                raw_json = val
-                                break
-
-                if not raw_json:
-                    continue
-
                 data = json.loads(raw_json)
                 _deep_merge(merged_data, data)
-
             except Exception as e:
                 print(f"⚠️ Skipping row during merge: {e}")
                 continue
@@ -210,35 +217,15 @@ class DocumentGenerationService:
 
         merged_data = {}
         for row in rows:
+            raw_json = self._extract_json(row)
+            if not raw_json:
+                continue
             try:
-                raw_json = None
-
-                # sqlite3.Row or dict
-                if isinstance(row, dict) or hasattr(row, "keys"):
-                    raw_json = row.get("extracted_json") if isinstance(row, dict) else row["extracted_json"]
-
-                # tuple or list
-                elif isinstance(row, (list, tuple)):
-                    # if row only has one element, it's the JSON string
-                    if len(row) == 1:
-                        raw_json = row[0]
-                    elif len(row) > 1:
-                        # try to find JSON-looking element
-                        for val in row:
-                            if isinstance(val, str) and (val.strip().startswith("{") or val.strip().startswith("[")):
-                                raw_json = val
-                                break
-
-                if not raw_json:
-                    continue
-
                 data = json.loads(raw_json)
                 _deep_merge(merged_data, data)
-
             except Exception as e:
                 print(f"⚠️ Skipping row during merge: {e}")
                 continue
-
 
         # Inject client + coordinator
         merged_data = self._inject_client_and_coordinator(merged_data, client_id, coordinator_data, context)
