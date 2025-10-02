@@ -68,10 +68,20 @@ def init_database():
     """Initialize database with all required tables"""
     db = DatabaseManager()
     
+    db.execute_query("""
+        CREATE TABLE IF NOT EXISTS coordinator_auth (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          email TEXT UNIQUE NOT NULL,
+          password_hash TEXT NOT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+    """)
+    
     # Coordinator profiles table
     db.execute_query("""
         CREATE TABLE IF NOT EXISTS coordinator_profiles (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
+            auth_id INTEGER UNIQUE REFERENCES coordinator_auth(id),
             provider_name VARCHAR(200) NOT NULL,
             coordinator_name VARCHAR(100) NOT NULL,
             email VARCHAR(100) NOT NULL,

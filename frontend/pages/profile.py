@@ -1,4 +1,4 @@
-# frontend/pages/profile.py - with phone validation
+# frontend/pages/profile.py
 import streamlit as st
 import re
 from backend.services.coordinator_service import CoordinatorService
@@ -7,262 +7,209 @@ from backend.models.coordinator import CoordinatorProfileCreate
 def show():
     """Display the coordinator profile page with database integration"""
     st.title("👤 Coordinator Profile")
-    
+
     coordinator_service = CoordinatorService()
-    
-    # Check if profile exists in database
-    coordinator_profile = st.session_state.get("coordinator_profile") or {}
-    profile_complete = False
-    
-    if coordinator_profile and isinstance(coordinator_profile, dict):
-        profile_complete = coordinator_profile.get('profile_complete', False)
-    
-    # Load existing profile from database if available
-    if profile_complete and coordinator_profile.get('id'):
-        try:
-            db_profile = coordinator_service.get_coordinator_by_id(coordinator_profile['id'])
-            if db_profile:
-                # Update session state with latest database data
-                st.session_state.coordinator_profile = {
-                    'id': db_profile.id,
-                    'provider_name': db_profile.provider_name,
-                    'coordinator_name': db_profile.coordinator_name,
-                    'email': db_profile.email,
-                    'phone': db_profile.phone,
-                    'profile_complete': db_profile.profile_complete,
-                    'credits_balance': db_profile.credits_balance,
-                    'created_at': str(db_profile.created_at),
-                    'updated_at': str(db_profile.updated_at)
-                }
-                coordinator_profile = st.session_state.coordinator_profile
-        except Exception as e:
-            st.error(f"Error loading profile from database: {e}")
-    
-    if profile_complete:
-        st.success("✅ Profile Complete")
-        
-        # Display current profile
-        st.subheader("📋 Current Profile Information")
-        
-        col1, col2 = st.columns(2)
-        
-        with col1:
-            st.write(f"**Provider Name:** {coordinator_profile.get('provider_name')}")
-            st.write(f"**Coordinator Name:** {coordinator_profile.get('coordinator_name')}")
-        
-        with col2:
-            st.write(f"**Email:** {coordinator_profile.get('email')}")
-            st.write(f"**Phone:** {coordinator_profile.get('phone', 'Not provided')}")
-        
-        st.write(f"**Credits Balance:** {coordinator_profile.get('credits_balance', 0)}")
-        
-        # Edit profile option
-        if st.button("✏️ Edit Profile"):
-            st.session_state.editing_profile = True
-            st.rerun()
-        
-        # Show edit form if editing
-        if st.session_state.get('editing_profile', False):
-            st.divider()
-            show_edit_profile_form(coordinator_service, coordinator_profile)
-        
-        return
-    
-    # Profile creation form
-    st.markdown("### Complete your coordinator profile to get started")
-    st.info("This information will be used in all generated documents and must be completed before creating client folders.")
-    
-    show_create_profile_form(coordinator_service)
+
+    # ✅ Always fetch profile from DB based on logged-in user
+    auth_id = st.session_state.get("user_id")
+    db_profile = coordinator_service.get_coordinator_by_auth_id(auth_id) if auth_id else None
+
+    if db_profile and db_profile.profile_complete:
+        # ✅ Profile exists AND is complete → Show profile section with edit option
+        st.session_state.coordinator_profile = {
+            "id": db_profile.id,
+            "provider_name": db_profile.provider_name,
+            "coordinator_name": db_profile.coordinator_name,
+            "email": db_profile.email,
+            "phone": db_profile.phone,
+            "profile_complete": db_profile.profile_complete,
+            "credits_balance": db_profile.credits_balance,
+            "created_at": str(db_profile.created_at),
+            "updated_at": str(db_profile.updated_at),
+        }
+        show_profile_section(db_profile, coordinator_service)
+    else:
+        # ✅ No profile OR profile incomplete → Show creation form
+        show_create_profile_form(coordinator_service)
+
+
+def show_profile_section(coordinator_profile, coordinator_service):
+    """Show completed profile with edit option"""
+    st.success("✅ Profile Complete")
+    st.subheader("📋 Current Profile Information")
+
+    col1, col2 = st.columns(2)
+    with col1:
+        st.write(f"**Provider Name:** {coordinator_profile.provider_name}")
+        st.write(f"**Coordinator Name:** {coordinator_profile.coordinator_name}")
+    with col2:
+        st.write(f"**Email:** {coordinator_profile.email}")
+        st.write(f"**Phone:** {coordinator_profile.phone or 'Not provided'}")
+
+    st.write(f"**Credits Balance:** {coordinator_profile.credits_balance}")
+
+    # Edit profile option
+    if st.button("✏️ Edit Profile"):
+        st.session_state.editing_profile = True
+        st.rerun()
+
+    if st.session_state.get("editing_profile", False):
+        st.divider()
+        show_edit_profile_form(coordinator_service, st.session_state.coordinator_profile)
+
 
 def show_create_profile_form(coordinator_service):
-    """Show profile creation form - with phone validation"""
+    """Show profile creation form - user fills all details"""
+    st.info("📝 Please complete your profile to access all features")
     
-    # Form for data input only
     with st.form("coordinator_profile_form", clear_on_submit=False):
         st.subheader("📋 Coordinator Information")
-        
+
         col1, col2 = st.columns(2)
-        
         with col1:
             provider_name = st.text_input(
-                "Provider/Organization Name *",
-                help="The name of your NDIS service provider organization",
-                key="new_provider_name"
+                "Provider/Organization Name *", 
+                key="new_provider_name",
+                help="Your NDIS provider or organization name"
             )
-            
             coordinator_name = st.text_input(
-                "Your Full Name *",
-                help="Your name as it should appear on documents",
-                key="new_coordinator_name"
+                "Your Full Name *", 
+                key="new_coordinator_name",
+                help="Your full name as coordinator"
             )
-        
         with col2:
             email = st.text_input(
                 "Email Address *",
-                help="Your professional email address",
-                key="new_email"
+                value=st.session_state.get("user_email", ""),
+                disabled=True,
+                key="new_email",
+                help="Your login email (cannot be changed)"
             )
-            
             phone = st.text_input(
-                "Phone Number",
-                help="Your contact phone number (optional)",
-                key="new_phone"
+                "Phone Number *", 
+                key="new_phone",
+                help="Contact phone number (8-15 digits, may start with +)"
             )
-        
-        # Only form submit button inside form
-        submitted = st.form_submit_button("💾 Save Profile", type="primary")
-    
-    # Handle form submission
+
+        submitted = st.form_submit_button("💾 Create Profile", type="primary", use_container_width=True)
+
     if submitted:
-        # Validation
-        if not provider_name or not coordinator_name or not email:
-            st.error("❌ Please fill in all required fields (marked with *)")
+        # ✅ Validation - all fields required
+        if not provider_name or not coordinator_name or not email or not phone:
+            st.error("❌ Please fill in all required fields")
             return
-        
-        # Email validation
-        email_pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
-        if not re.match(email_pattern, email):
-            st.error("❌ Please enter a valid email address")
+
+        # ✅ Phone validation
+        phone_pattern = r"^\+?\d{8,15}$"
+        clean_phone = phone.replace(" ", "").replace("-", "")
+        if not re.match(phone_pattern, clean_phone):
+            st.error("❌ Please enter a valid phone number (8–15 digits, may start with +)")
             return
-        
-        # Phone validation (optional field)
-        if phone:
-            phone_pattern = r'^\+?\d{8,15}$'  # 8–15 digits, optional +
-            clean_phone = phone.replace(" ", "").replace("-", "")
-            if not re.match(phone_pattern, clean_phone):
-                st.error("❌ Please enter a valid phone number (8–15 digits, may start with +)")
-                return
-        
+
         try:
-            with st.spinner("Saving profile to database..."):
-                # Create profile data model
+            with st.spinner("Creating your profile..."):
                 profile_data = CoordinatorProfileCreate(
                     provider_name=provider_name,
                     coordinator_name=coordinator_name,
                     email=email,
-                    phone=phone or ""
+                    phone=phone,
+                )
+                created_profile = coordinator_service.create_coordinator_profile(
+                    profile_data, auth_id=st.session_state.user_id
                 )
                 
-                # Save to database
-                created_profile = coordinator_service.create_coordinator_profile(profile_data)
-                
-                # Update session state with database profile
+                # ✅ Store in session
                 st.session_state.coordinator_profile = {
-                    'id': created_profile.id,
-                    'provider_name': created_profile.provider_name,
-                    'coordinator_name': created_profile.coordinator_name,
-                    'email': created_profile.email,
-                    'phone': created_profile.phone,
-                    'profile_complete': created_profile.profile_complete,
-                    'credits_balance': created_profile.credits_balance,
-                    'created_at': str(created_profile.created_at),
-                    'updated_at': str(created_profile.updated_at)
+                    "id": created_profile.id,
+                    "provider_name": created_profile.provider_name,
+                    "coordinator_name": created_profile.coordinator_name,
+                    "email": created_profile.email,
+                    "phone": created_profile.phone,
+                    "profile_complete": created_profile.profile_complete,
+                    "credits_balance": created_profile.credits_balance,
+                    "created_at": str(created_profile.created_at),
+                    "updated_at": str(created_profile.updated_at),
                 }
-            
-            st.success("✅ Profile created and saved to database successfully!")
+
+            st.success("✅ Profile created successfully!")
             st.balloons()
+            st.info("🎉 You can now access all features! Redirecting to home...")
             
-            # ✅ Stay on profile page after save
-            st.session_state.current_page = "profile"
+            # ✅ Redirect to home after 2 seconds
+            import time
+            time.sleep(2)
+            st.session_state.current_page = "home"
             st.rerun()
             
         except Exception as e:
-            st.error(f"❌ Error saving profile to database: {str(e)}")
+            st.error(f"❌ Error creating profile: {str(e)}")
+
 
 def show_edit_profile_form(coordinator_service, current_profile):
     """Show profile editing form - with phone validation"""
     st.subheader("✏️ Edit Profile")
     
-    # Form for data input only
     with st.form("edit_profile_form"):
         col1, col2 = st.columns(2)
-        
         with col1:
             provider_name = st.text_input(
-                "Provider/Organization Name *",
-                value=current_profile.get('provider_name', ''),
-                key="edit_provider_name"
+                "Provider/Organization Name *", 
+                value=current_profile.get("provider_name", "")
             )
-            
             coordinator_name = st.text_input(
-                "Your Full Name *",
-                value=current_profile.get('coordinator_name', ''),
-                key="edit_coordinator_name"
+                "Your Full Name *", 
+                value=current_profile.get("coordinator_name", "")
             )
-        
         with col2:
             email = st.text_input(
                 "Email Address *",
-                value=current_profile.get('email', ''),
-                key="edit_email"
+                value=current_profile.get("email", ""),
+                disabled=True,
             )
-            
             phone = st.text_input(
-                "Phone Number",
-                value=current_profile.get('phone', ''),
-                key="edit_phone"
+                "Phone Number *", 
+                value=current_profile.get("phone", "")
             )
-        
-        # Only form submit buttons inside form
+
         col1, col2 = st.columns(2)
-        with col1:
-            submitted = st.form_submit_button("💾 Update Profile", type="primary")
-        with col2:
-            cancelled = st.form_submit_button("❌ Cancel")
-    
-    # Handle form submissions OUTSIDE the form
+        submitted = col1.form_submit_button("💾 Update Profile", type="primary")
+        cancelled = col2.form_submit_button("❌ Cancel")
+
     if cancelled:
         st.session_state.editing_profile = False
         st.rerun()
-    
+
     if submitted:
-        if not provider_name or not coordinator_name or not email:
+        if not provider_name or not coordinator_name or not phone:
             st.error("❌ Please fill in all required fields")
             return
-        
-        # Validate email
-        email_pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
-        if not re.match(email_pattern, email):
-            st.error("❌ Please enter a valid email address")
+
+        # Phone validation
+        phone_pattern = r"^\+?\d{8,15}$"
+        clean_phone = phone.replace(" ", "").replace("-", "")
+        if not re.match(phone_pattern, clean_phone):
+            st.error("❌ Please enter a valid phone number (8–15 digits, may start with +)")
             return
-        
-        # Validate phone (if not empty)
-        if phone:
-            phone_pattern = r'^\+?\d{8,15}$'
-            clean_phone = phone.replace(" ", "").replace("-", "")
-            if not re.match(phone_pattern, clean_phone):
-                st.error("❌ Please enter a valid phone number (8–15 digits, may start with +)")
-                return
-        
+
         try:
-            with st.spinner("Updating profile in database..."):
-                from config.database import DatabaseManager
-                db = DatabaseManager()
-                
-                update_query = """
-                    UPDATE coordinator_profiles 
-                    SET provider_name = ?, coordinator_name = ?, email = ?, phone = ?, 
-                        updated_at = CURRENT_TIMESTAMP
-                    WHERE id = ?
-                """
-                
-                db.execute_query(update_query, (
-                    provider_name, coordinator_name, email, phone,
-                    current_profile['id']
-                ))
-                
-                # Update session state
-                st.session_state.coordinator_profile.update({
-                    'provider_name': provider_name,
-                    'coordinator_name': coordinator_name,
-                    'email': email,
-                    'phone': phone
-                })
-                
-                st.session_state.editing_profile = False
+            from config.database import DatabaseManager
+            db = DatabaseManager()
+            update_query = """
+                UPDATE coordinator_profiles 
+                SET provider_name = ?, coordinator_name = ?, phone = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+            """
+            db.execute_query(update_query, (provider_name, coordinator_name, phone, current_profile["id"]))
             
+            # Update session state
+            st.session_state.coordinator_profile.update({
+                "provider_name": provider_name,
+                "coordinator_name": coordinator_name,
+                "phone": phone
+            })
+            
+            st.session_state.editing_profile = False
             st.success("✅ Profile updated successfully!")
             st.rerun()
-            
         except Exception as e:
             st.error(f"❌ Error updating profile: {str(e)}")
