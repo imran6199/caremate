@@ -60,11 +60,10 @@
       "conflicts_disclosed": false,
       "conflict_details": [
         {
-          "conflict": "",
+          "identified_conflict": "",
           "management_strategy": ""
         }
       ]
     },
     "notes": ""
   }
-  
