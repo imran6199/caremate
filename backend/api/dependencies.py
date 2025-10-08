@@ -1,5 +1,4 @@
 # backend/api/dependencies.py
-from fastapi import Depends, HTTPException, status
 from config.database import DatabaseManager
 from backend.services.ai_service import AIService
 from backend.services.template_service import TemplateService

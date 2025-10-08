@@ -1,7 +1,6 @@
 # frontend/utils/ui_helpers.py
 import streamlit as st
 from typing import Dict, Any, List, Optional
-import json
 
 def display_user_data_form() -> Dict[str, Any]:
     """Display and collect user data input form"""

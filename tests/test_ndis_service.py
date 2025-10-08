@@ -1,10 +1,8 @@
 # tests/test_ndis_services.py
 import pytest
-import asyncio
 from unittest.mock import Mock, patch
 from backend.services.ai_service import NDISAIService
 from backend.services.client_service import ClientService
-from backend.services.coordinator_service import CoordinatorService
 
 class TestNDISAIService:
     """Test NDIS AI service functionality"""

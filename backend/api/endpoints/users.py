@@ -1,7 +1,5 @@
 # backend/api/endpoints/users.py
 from fastapi import APIRouter, Depends, HTTPException, status
-from typing import List, Optional
-import json
 from backend.models.coordinator import CoordinatorProfile, CoordinatorProfileCreate
 from backend.services.coordinator_service import CoordinatorService
 from config.database import DatabaseManager

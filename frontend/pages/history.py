@@ -1,7 +1,6 @@
 # frontend/pages/history.py
 import streamlit as st
-import os
-from datetime import datetime
+
 
 def show():
     """Display the document history page"""

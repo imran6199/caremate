@@ -2,7 +2,6 @@
 import streamlit as st
 from pathlib import Path
 from typing import List, Dict, Any
-import os
 
 def handle_file_upload(client_id: int, allowed_types: List[str] = None) -> List[Dict[str, Any]]:
     """Handle file upload for client documents"""

@@ -67,8 +67,6 @@ class ExtractionService:
             datetime.now().isoformat()
         ))
 
-        print(f"✅ Raw text stored for client {client_id}, file {file_name}, type {doc_type}, template {template_type}")
-
 
     # ----------------- Step 2: Load Template Schema -----------------
     def _load_template_schema(self, template_type: str) -> dict:
@@ -82,7 +80,6 @@ class ExtractionService:
 
         filename = template_map.get(template_type, f"{template_type}.json")
         schema_path = os.path.join(self.templates_dir, filename)
-        print("schama_path", schema_path)
 
         if not os.path.exists(schema_path):
             raise FileNotFoundError(f"No schema found for template: {template_type} → {schema_path}")

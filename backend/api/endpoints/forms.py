@@ -4,7 +4,7 @@ from typing import List, Dict, Any, Optional
 import json
 import os
 from datetime import datetime
-from backend.models.document import DocumentGenerationRequest, GeneratedDocument
+from backend.models.document import DocumentGenerationRequest
 from backend.services.document_service import DocumentService
 from backend.services.client_service import ClientService
 from backend.services.coordinator_service import CoordinatorService

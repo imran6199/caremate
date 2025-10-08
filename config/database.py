@@ -1,7 +1,7 @@
 # config/database.py
 import sqlite3
 from pathlib import Path
-from typing import Any, Tuple, List, Optional
+from typing import Tuple, List, Optional
 from contextlib import contextmanager
 
 class DatabaseManager:

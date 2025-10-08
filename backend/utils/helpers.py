@@ -1,9 +1,8 @@
 # backend/utils/helpers.py
 import hashlib
 import secrets
-from datetime import datetime, timedelta
-from typing import Optional, Dict, Any
-import json
+from datetime import datetime
+from typing import  Dict, Any
 
 def generate_secure_filename(original_filename: str, user_id: int = None) -> str:
     """Generate secure filename with timestamp and hash"""

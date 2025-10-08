@@ -1,6 +1,5 @@
 # frontend/pages/billing.py
 import streamlit as st
-from datetime import datetime
 
 def show():
     """Display the billing and credits page"""

@@ -3,7 +3,6 @@
 """NDIS database setup script with auto template population"""
 
 import sqlite3
-import os
 from pathlib import Path
 from backend.services.template_service import TemplateService
 

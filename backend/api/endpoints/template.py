@@ -1,6 +1,6 @@
 # backend/api/endpoints/templates.py
 from fastapi import APIRouter, Depends, HTTPException, status
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 from backend.services.template_service import TemplateService
 from backend.models.document import DocumentTemplate
 

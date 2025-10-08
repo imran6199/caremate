@@ -216,10 +216,12 @@
     "about_me": {
       "about_me": "",
       "key_people": "",
-      "my_goals": {
-        "goals": [],
-        "required_supports": []
-      },
+      "my_goals": [
+        {
+          "goals": "",
+          "required_supports": ""
+        }
+      ],
       "supports_needed": "",
       "aspirations": "",
       "likes": "",

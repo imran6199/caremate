@@ -5,7 +5,6 @@ NDIS Support Coordinator App Startup Script
 """
 
 import sys
-import os
 import subprocess
 from pathlib import Path
 

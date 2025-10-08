@@ -2,7 +2,6 @@
 import streamlit as st
 import sys
 import os
-from pathlib import Path
 
 # Add project root to path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -15,7 +14,7 @@ from backend.services.coordinator_service import CoordinatorService
 st.set_page_config(
     page_title="NDIS Support Coordinator - Document Generator",
     page_icon="📋",
-    layout="wide",
+    layout="centered",
     initial_sidebar_state="expanded"
 )
 

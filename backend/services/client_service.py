@@ -1,5 +1,5 @@
 import json
-from typing import Dict, Any, List, Optional
+from typing import List, Optional
 from config.database import DatabaseManager
 from backend.models.client import ClientFolder, ClientFolderCreate, ClientDocument
 from backend.services.extraction_service import ExtractionService   # ✅ NEW

@@ -1,6 +1,5 @@
 # backend/api/endpoints/coordinator.py
-from fastapi import APIRouter, Depends, HTTPException, status
-from typing import List
+from fastapi import APIRouter, Depends, HTTPException
 from backend.models.coordinator import CoordinatorProfile, CoordinatorProfileCreate
 from backend.services.coordinator_service import CoordinatorService
 

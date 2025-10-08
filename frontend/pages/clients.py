@@ -1,8 +1,7 @@
 # frontend/pages/clients.py
 import streamlit as st
-from datetime import datetime
 from backend.services.client_service import ClientService
-from backend.models.client import ClientFolderCreate, ClientFolder
+from backend.models.client import ClientFolderCreate
 import json
 from backend.services.extraction_service import ExtractionService
 import os

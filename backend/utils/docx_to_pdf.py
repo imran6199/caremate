@@ -1,5 +1,4 @@
 import os
-import platform
 from docx2pdf import convert
 
 def docx_to_pdf_crossplatform(input_path: str, output_path: str = None) -> str:
