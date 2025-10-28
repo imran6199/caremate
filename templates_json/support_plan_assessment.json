@@ -1,0 +1,320 @@
+{
+    "participant_details": {
+      "privacy_consent": "verbal|documented",
+      "name": "",
+      "ndia_number": "",
+      "plan_start_date": "",
+      "plan_end_date": "",
+      "date_of_birth": "",
+      "gender": "",
+      "address": "",
+      "state": "",
+      "phone": "",
+      "email": "",
+      "preferred_contact_person": ""
+    },
+    "referral_details": {
+      "referral_date": "",
+      "participant_type": "new|returning|non_urgent|urgent",
+      "urgent_reason": "",
+      "referred_by": "",
+      "referrer_contact": "",
+      "referrer_email": ""
+    },
+    "advocate_details": {
+      "name": "",
+      "relationship": "",
+      "address": "",
+      "phone": "",
+      "email": ""
+    },
+    "special_considerations": {
+      "alternate_communication": false,
+      "auslan": false,
+      "atsi": false,
+      "cald_interpreter": false,
+      "comments": ""
+    },
+    "services_requested": {
+      "services": "",
+      "specific_requirements": "",
+      "interests_requirements": ""
+    },
+    "intake_completion": {
+      "staff_name": "",
+      "representative_name": "",
+      "staff_date": "",
+      "representative_date": ""
+    },
+    "formal_informal_supports": [
+      {
+        "organisation": "",
+        "contact_person": "",
+        "telephone": "",
+        "consent_to_share": true,
+        "comments": "",
+        "actions": ""
+      }
+    ],
+    "consent_to contact": {
+      "representative_date": "",
+      "consent_date": ""
+    },
+    "goals": [
+      {
+        "goal_number": 1,
+        "what_to_achieve": "",
+        "achieved_progressing": "yes|no",
+        "supports_needed": "",
+        "evidence_outcomes": ["", "", ""],
+        "barriers": ["", "", ""]
+      }
+    ],
+    "strength_needs_assessment": {
+        "health_impact_without_support": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "positive_behaviour_support": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "substance_misuse": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "criminal_justice": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "guardianship": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "informal_supports": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "mainstream_supports": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "social_isolation": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "complex_medical_needs": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "mental_health": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "health": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "mobility": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "mealtime_management": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "housing": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "living_skills": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "goals": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "lifestyle_aspirations": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "effective_communication": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "sexual_needs": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "cultural_values": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "socio_economic_advantage": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "education_and_employment": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        },
+        "decision_making": {
+            "risk_rating": "",
+            "support_plan_applicable": false,
+            "support_plan_not_applicable": false
+        }
+    },
+    "risk_assessment": {
+      "representative_name": "",
+      "identified_risk": "",
+      "risk_rating": "low|medium|high|critical",
+      "how_goes_wrong": "",
+      "what_to_do": "",
+      "mitigation_plan": "",
+      "residual_risk_assessment": "",
+      "residual_likelihood": "",
+      "residual_consequence": "",
+      "residual_rating": "",
+      "review_schedule": {
+            "within_3_months": {
+                "review_date": "",
+                "outcome": ""
+            },
+            "within_6_months": {
+                "review_date": "",
+                "outcome": ""
+            },
+            "within_9_months": {
+                "review_date": "",
+                "outcome": ""
+            }
+      }
+    },
+    "about_me": {
+      "about_me": "",
+      "key_people": "",
+      "my_goals": [
+        {
+          "goals": "",
+          "required_supports": ""
+        }
+      ],
+      "supports_needed": "",
+      "aspirations": "",
+      "likes": "",
+      "dislikes": "",
+      "support_worker_preferences": "",
+      "communication_style": "",
+      "preferred_language": "",
+      "emotional_support": "",
+      "beliefs_culture": ""
+    },
+    "health_details": {
+      "allergies": "",
+      "mobility": "",
+      "mealtime_management": "",
+      "pain_management": "",
+      "vision": "",
+      "hearing": "",
+      "bowel_urinary": "",
+      "medications": {
+        "independent": false,
+        "needs_assistance": false,
+        "fully_assisted": false
+      },
+      "health_care_plans": "",
+      "plan_date": ""
+    },
+    "behaviour_support": {
+      "support_info": "",
+      "plan_type": {
+        "behaviour_management": false,
+        "interim_positive_behaviour": false,
+        "comprehensive_behaviour": false,
+        "restrictive_practice": false
+      },
+      "last_plan_date": "",
+      "review_date": ""
+    },
+    "other_key_information": {
+      "additional_info": "",
+      "incident_procedure": "",
+      "on_call_manager": "",
+      "manual_handling": "",
+      "ohs_issues": "",
+      "behaviour_notes": "",
+      "incident_reporting": ""
+    },
+    "transition_plan": {
+      "assessing_staff": "",
+      "date": "",
+      "documents_attached": {
+        "ndis_plan": false,
+        "support_plan": false,
+        "behaviour_support_plan": false,
+        "other_reports": false
+      },
+      "transition_circumstances": "into_company|temporarily_out|exiting_service",
+      "transition_details": "",
+      "stakeholder": {
+        "name": "",
+        "position": "",
+        "organisation": "",
+        "role": "",
+        "consent_given": false
+      },
+      "continuity_strategies": "",
+      "identified_risks": "",
+      "referrals_linkages": "",
+      "timeline_responsibilities": [
+        {
+          "action": "",
+          "responsibility": "",
+          "timeframe": ""
+        }
+      ],
+      "agreement": {
+        "all_parties_agree": false,
+        "copy_to_participant": false,
+        "copy_to_third_parties": false
+      },
+      "participant_informed": {
+        "rights_responsibilities": false,
+        "transition_risks": false,
+        "service_reentry": false,
+        "other_supports": false
+      },
+      "information_sharing_consent": true,
+      "participant_name": "",
+      "participant_date": "",
+      "participant_signature": "",
+      "staff_name": "",
+      "staff_date": "",
+      "staff_signature": "",
+      "representative_consent": "Yes|No"
+    }
+  }
+  
