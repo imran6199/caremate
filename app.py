@@ -92,7 +92,8 @@ def main():
             # Full access after profile completion
             page_options = ["home", "profile", "clients", "templates", "history", "billing"]
 
-        page = st.selectbox(
+        # Use a unique key for the selectbox to prevent conflicts
+        page_selection = st.selectbox(
             "Navigate:",
             options=page_options,
             index=page_options.index(st.session_state.current_page)
@@ -104,41 +105,54 @@ def main():
                 "templates": "📋 Templates",
                 "history": "📚 History",
                 "billing": "💳 Credits"
-            }[x]
+            }[x],
+            key="page_navigator"  # Add unique key
         )
-        st.session_state.current_page = page
+        
+        # This prevents the sidebar from overriding page state during operations
+        if page_selection != st.session_state.current_page:
+            st.session_state.current_page = page_selection
+            st.rerun()
 
-    # ✅ Routing
-    if st.session_state.current_page == "home":
+    # ✅ Routing - Use a more robust approach
+    current_page = st.session_state.current_page
+    
+    # Force templates page to stay during extraction operations
+    if (current_page == "templates" and 
+        st.session_state.get('extraction_in_progress') and
+        st.session_state.get('current_client')):
+        templates.show()
+    
+    elif current_page == "home":
         home.show()
-    elif st.session_state.current_page == "profile":
+    elif current_page == "profile":
         profile.show()
-    elif st.session_state.current_page == "clients":
+    elif current_page == "clients":
         if profile_complete:
             clients.show()
         else:
             st.warning("⚠️ Please complete your profile first")
-    elif st.session_state.current_page == "templates":
+    elif current_page == "templates":
         if profile_complete:
             templates.show()
         else:
             st.warning("⚠️ Please complete your profile first")
-    elif st.session_state.current_page == "generate":
+    elif current_page == "generate":
         if profile_complete:
             generate.show()
         else:
             st.warning("⚠️ Please complete your profile first")
-    elif st.session_state.current_page == "editor":
+    elif current_page == "editor":
         if profile_complete:
             editor.show()
         else:
             st.warning("⚠️ Please complete your profile first")
-    elif st.session_state.current_page == "history":
+    elif current_page == "history":
         if profile_complete:
             history.show()
         else:
             st.warning("⚠️ Please complete your profile first")
-    elif st.session_state.current_page == "billing":
+    elif current_page == "billing":
         if profile_complete:
             billing.show()
         else:
