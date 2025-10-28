@@ -52,13 +52,22 @@ def show():
                 st.subheader(f"📄 Extracting File {file_id} (Uploaded: {row['created_at']})")
 
                 try:
-                    structured = extractor.process_with_schema(
+                    structured_list = extractor.process_with_schema(
                         client_id=client_id,
                         template_type=template_type,
                         file_id=file_id
                     )
-                    st.success(f"✅ Extraction completed for File {file_id}")
-                    st.json(structured.get("extracted", {}))
+                    # Always handle list safely
+                    if isinstance(structured_list, list) and len(structured_list) > 0:
+                        structured = structured_list[0]
+                    else:
+                        structured = structured_list
+
+                    with st.expander(f"View extracted data from File {file_id}"):
+                        # show clean extracted data preview
+                        st.json(structured.get("extracted", structured))
+                    st.success(f"✅ Extraction completed for File {file_id}")    
+
                 except Exception as e:
                     st.error(f"❌ Error extracting File {file_id}: {e}")
 
