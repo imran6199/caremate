@@ -1,4 +1,4 @@
-# app.py (Updated: Profile-based navigation control)
+# app.py (Fixed sidebar layout)
 import streamlit as st
 import sys
 import os
@@ -58,7 +58,7 @@ def main():
         st.session_state.coordinator_profile.get("profile_complete", False)
     )
 
-    # Sidebar
+    # --- SIDEBAR ---
     with st.sidebar:
         st.write(f"👤 {st.session_state.user_email}")
         if st.button("🚪 Sign Out"):
@@ -85,15 +85,13 @@ def main():
 
         # ✅ Navigation options based on profile completion
         if not profile_complete:
-            # Only Home + Profile allowed until profile is complete
             page_options = ["home", "profile"]
             st.warning("🔒 Other pages locked until profile is complete")
         else:
-            # Full access after profile completion
             page_options = ["home", "profile", "clients", "templates", "history", "billing"]
 
-        # Use a unique key for the selectbox to prevent conflicts
-        page_selection = st.selectbox(
+        # ✅ Sidebar navigation selector (MOVED INSIDE SIDEBAR)
+        selected_page = st.selectbox(
             "Navigate:",
             options=page_options,
             index=page_options.index(st.session_state.current_page)
@@ -105,54 +103,45 @@ def main():
                 "templates": "📋 Templates",
                 "history": "📚 History",
                 "billing": "💳 Credits"
-            }[x],
-            key="page_navigator"  # Add unique key
+            }[x]
         )
-        
-        # This prevents the sidebar from overriding page state during operations
-        if page_selection != st.session_state.current_page:
-            st.session_state.current_page = page_selection
+
+        # ✅ Update session state when user switches manually
+        if selected_page != st.session_state.current_page:
+            st.session_state.current_page = selected_page
             st.rerun()
 
-    # ✅ Routing - Use a more robust approach
-    current_page = st.session_state.current_page
-    
-    # Force templates page to stay during extraction operations
-    if (current_page == "templates" and 
-        st.session_state.get('extraction_in_progress') and
-        st.session_state.get('current_client')):
-        templates.show()
-    
-    elif current_page == "home":
+    # --- MAIN CONTENT AREA ---
+    if st.session_state.current_page == "home":
         home.show()
-    elif current_page == "profile":
+    elif st.session_state.current_page == "profile":
         profile.show()
-    elif current_page == "clients":
+    elif st.session_state.current_page == "clients":
         if profile_complete:
             clients.show()
         else:
             st.warning("⚠️ Please complete your profile first")
-    elif current_page == "templates":
+    elif st.session_state.current_page == "templates":
         if profile_complete:
             templates.show()
         else:
             st.warning("⚠️ Please complete your profile first")
-    elif current_page == "generate":
+    elif st.session_state.current_page == "generate":
         if profile_complete:
             generate.show()
         else:
             st.warning("⚠️ Please complete your profile first")
-    elif current_page == "editor":
+    elif st.session_state.current_page == "editor":
         if profile_complete:
             editor.show()
         else:
             st.warning("⚠️ Please complete your profile first")
-    elif current_page == "history":
+    elif st.session_state.current_page == "history":
         if profile_complete:
             history.show()
         else:
             st.warning("⚠️ Please complete your profile first")
-    elif current_page == "billing":
+    elif st.session_state.current_page == "billing":
         if profile_complete:
             billing.show()
         else:
