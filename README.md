@@ -1,4 +1,4 @@
-# NDIS Support Coordinator Document Generator
+# NDIS Support Coordinator Document Generators
 
 An AI-powered system to help NDIS Support Coordinators generate professional reports quickly and compliantly. Supports Change of Circumstance, Progress, Implementation, Support Plans, and Assessments.
 
